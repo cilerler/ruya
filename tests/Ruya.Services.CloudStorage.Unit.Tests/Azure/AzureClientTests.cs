@@ -43,6 +43,10 @@ public class AzureClientTests
             .Returns(_mockBlobClient.Object);
 
         _mockContainerClient
+            .Setup(x => x.ExistsAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Response.FromValue(false, Mock.Of<Response>()));
+
+        _mockContainerClient
             .Setup(x => x.CreateIfNotExistsAsync(
                 It.IsAny<PublicAccessType>(),
                 It.IsAny<IDictionary<string, string>>(),
@@ -66,6 +70,7 @@ public class AzureClientTests
         await _client.GetFileMetadataAsync("test-container", "file2.txt");
 
         // Assert - read operations must not create infrastructure
+        _mockContainerClient.Verify(x => x.ExistsAsync(It.IsAny<CancellationToken>()), Times.Never);
         _mockContainerClient.Verify(x => x.CreateIfNotExistsAsync(
             It.IsAny<PublicAccessType>(),
             It.IsAny<IDictionary<string, string>>(),
@@ -74,10 +79,15 @@ public class AzureClientTests
     }
 
     [TestMethod]
-    public async Task UploadStreamAsync_CachesContainerCreationPerContainer()
+    [DataRow(true)]
+    [DataRow(false)]
+    public async Task UploadStreamAsync_WithRepeatedContainer_InitializesOnlyOnce(bool containerExists)
     {
         using var first = new MemoryStream(new byte[10]);
         using var second = new MemoryStream(new byte[10]);
+        _mockContainerClient
+            .Setup(x => x.ExistsAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Response.FromValue(containerExists, Mock.Of<Response>()));
         _mockBlobClient
             .Setup(x => x.UploadAsync(
                 It.IsAny<Stream>(),
@@ -89,11 +99,65 @@ public class AzureClientTests
         await _client.UploadStreamAsync("container-a", first, "file-a.txt", "text/plain");
         await _client.UploadStreamAsync("container-a", second, "file-b.txt", "text/plain");
 
+        _mockContainerClient.Verify(x => x.ExistsAsync(It.IsAny<CancellationToken>()), Times.Once);
         _mockContainerClient.Verify(x => x.CreateIfNotExistsAsync(
             It.IsAny<PublicAccessType>(),
             It.IsAny<IDictionary<string, string>>(),
             It.IsAny<BlobContainerEncryptionScopeOptions>(),
-            It.IsAny<CancellationToken>()), Times.Once);
+            It.IsAny<CancellationToken>()), containerExists ? Times.Never() : Times.Once());
+        _mockBlobClient.Verify(x => x.UploadAsync(
+            It.IsAny<Stream>(),
+            It.IsAny<BlobUploadOptions>(),
+            It.IsAny<CancellationToken>()), Times.Exactly(2));
+    }
+
+    [TestMethod]
+    public async Task UploadStreamAsync_WhenContainerLookupFails_DoesNotCacheFailure()
+    {
+        using var stream = new MemoryStream(new byte[10]);
+        var exception = new RequestFailedException((int)HttpStatusCode.Forbidden, "Access denied");
+        _mockContainerClient
+            .SetupSequence(x => x.ExistsAsync(It.IsAny<CancellationToken>()))
+            .ThrowsAsync(exception)
+            .ReturnsAsync(Response.FromValue(true, Mock.Of<Response>()));
+        SetupBlobPropertiesResponse();
+        using var collector = new MetricCollector("Ruya.Services.CloudStorage.Azure", "files_failed");
+
+        var actual = await Assert.ThrowsAsync<RequestFailedException>(() =>
+            _client.UploadStreamAsync("container", stream, "file.txt", "text/plain"));
+        Assert.AreSame(exception, actual);
+        _mockBlobClient.Verify(x => x.UploadAsync(
+            It.IsAny<Stream>(),
+            It.IsAny<BlobUploadOptions>(),
+            It.IsAny<CancellationToken>()), Times.Never);
+
+        await _client.UploadStreamAsync("container", stream, "file.txt", "text/plain");
+
+        _mockContainerClient.Verify(x => x.ExistsAsync(It.IsAny<CancellationToken>()), Times.Exactly(2));
+        Assert.AreEqual(1, collector.Sum);
+    }
+
+    [TestMethod]
+    public async Task UploadStreamAsync_WhenContainerLookupIsCanceled_DoesNotRecordFailure()
+    {
+        using var stream = new MemoryStream(new byte[10]);
+        using var cancellation = new CancellationTokenSource();
+        _mockContainerClient
+            .Setup(x => x.ExistsAsync(cancellation.Token))
+            .Callback<CancellationToken>(_ => cancellation.Cancel())
+            .ThrowsAsync(new OperationCanceledException(cancellation.Token));
+        using var collector = new MetricCollector("Ruya.Services.CloudStorage.Azure", "files_failed");
+
+        await Assert.ThrowsAsync<OperationCanceledException>(() =>
+            _client.UploadStreamAsync("container", stream, "file.txt", "text/plain", cancellation.Token));
+
+        _mockContainerClient.Verify(x => x.ExistsAsync(cancellation.Token), Times.Once);
+        _mockContainerClient.Verify(x => x.CreateIfNotExistsAsync(
+            It.IsAny<PublicAccessType>(),
+            It.IsAny<IDictionary<string, string>>(),
+            It.IsAny<BlobContainerEncryptionScopeOptions>(),
+            It.IsAny<CancellationToken>()), Times.Never);
+        Assert.AreEqual(0, collector.Sum);
     }
 
     #endregion
