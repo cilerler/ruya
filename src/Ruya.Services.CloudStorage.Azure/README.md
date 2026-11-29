@@ -45,5 +45,3 @@ public class DocumentService
 ```
 
 Only an upload `targetPath` is normalized to `/`. Metadata/download/delete `fileName`, list `prefix`, copy source and destination names, and signed-URL `filename` values are exact blob names. Because `\` can be a literal blob-name character, reuse the canonical `CloudFileMetadata.Name` returned by an upload instead of normalizing later key inputs.
-
-Uploads and copy destinations check container existence before creating a missing container, then cache confirmed existence for the lifetime of the client. This avoids expected `409 ContainerAlreadyExists` dependency failures for existing containers. An uncached container requires a read request, so credentials must allow reading container properties. Concurrent creation can still produce a conflict that the Azure SDK handles; other errors and cancellation continue to propagate.
