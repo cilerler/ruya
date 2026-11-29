@@ -394,9 +394,13 @@ public class Client : ICloudFileService
             return containerClient;
         }
 
-        await containerClient.CreateIfNotExistsAsync(cancellationToken: cancellationToken);
+        // Avoid an expected 409 response in dependency telemetry for existing containers.
+        if (!(await containerClient.ExistsAsync(cancellationToken)).Value)
+        {
+            await containerClient.CreateIfNotExistsAsync(cancellationToken: cancellationToken);
+        }
         _containerExistenceCache.TryAdd(bucketName, true);
-        
+
         return containerClient;
     }
 
