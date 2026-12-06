@@ -156,7 +156,7 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           ref: ${{ inputs.source-sha || needs.branch-guard.outputs.target-branch }}
           fetch-depth: 0
@@ -295,9 +295,9 @@ jobs:
           "repos-json=$reposJson" >> $env:GITHUB_OUTPUT
 
       - name: Setup .NET
-        uses: actions/setup-dotnet@v5
+        uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: '10.0.x'
+          dotnet-version: '11.0.x'
 
       - name: Configure NuGet Sources
         run: |
@@ -334,7 +334,7 @@ jobs:
           dotnet @buildArgs
 
       - name: Upload Build Output
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v7
         with:
           name: build-${{ inputs.project-name }}
           path: |
@@ -355,7 +355,7 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           ref: ${{ needs.build.outputs.source-sha }}
 
@@ -375,9 +375,9 @@ jobs:
           }
 
       - name: Setup .NET
-        uses: actions/setup-dotnet@v5
+        uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: '10.0.x'
+          dotnet-version: '11.0.x'
 
       - name: Configure NuGet Sources
         run: |
@@ -389,7 +389,7 @@ jobs:
             --store-password-in-clear-text
 
       - name: Download Build Output
-        uses: actions/download-artifact@v6
+        uses: actions/download-artifact@v8
         with:
           name: build-${{ inputs.project-name }}
           path: ./artifacts
@@ -477,7 +477,7 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           ref: ${{ needs.build.outputs.source-sha }}
 
@@ -497,12 +497,12 @@ jobs:
           }
 
       - name: Setup .NET
-        uses: actions/setup-dotnet@v5
+        uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: '10.0.x'
+          dotnet-version: '11.0.x'
 
       - name: Download Build Output
-        uses: actions/download-artifact@v6
+        uses: actions/download-artifact@v8
         with:
           name: build-${{ inputs.project-name }}
           path: ./artifacts
@@ -536,7 +536,7 @@ jobs:
           "has-packages=$($packages.Count -gt 0)" >> $env:GITHUB_OUTPUT
 
       - name: Upload Packages
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v7
         with:
           name: packages-${{ inputs.project-name }}-${{ needs.build.outputs.branch-safe }}
           path: ./artifacts/packages/*.nupkg
@@ -558,7 +558,7 @@ jobs:
 
     steps:
       - name: Download Packages
-        uses: actions/download-artifact@v6
+        uses: actions/download-artifact@v8
         with:
           name: packages-${{ inputs.project-name }}-${{ needs.build.outputs.branch-safe }}
           path: ./packages
@@ -573,13 +573,13 @@ jobs:
             --store-password-in-clear-text
 
       - name: Setup .NET
-        uses: actions/setup-dotnet@v5
+        uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: '10.0.x'
+          dotnet-version: '11.0.x'
 
       - name: Create Tag
         if: needs.build.outputs.is-production != 'true'
-        uses: actions/github-script@v8
+        uses: actions/github-script@v9
         with:
           script: |
             const tagName = `${{ inputs.project-name }}.${{ needs.build.outputs.version }}`;
@@ -597,7 +597,7 @@ jobs:
 
       - name: Create Release
         if: needs.build.outputs.is-production == 'true'
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ inputs.project-name }}.${{ needs.build.outputs.version }}
           target_commitish: ${{ needs.build.outputs.source-sha }}
