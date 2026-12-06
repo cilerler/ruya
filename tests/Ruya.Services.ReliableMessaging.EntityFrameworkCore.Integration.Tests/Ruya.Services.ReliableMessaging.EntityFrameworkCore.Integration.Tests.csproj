@@ -13,6 +13,8 @@
 		<TestingPlatformShowTestsFailure>true</TestingPlatformShowTestsFailure>
 
 		<TestingExtensionsProfile>AllMicrosoft</TestingExtensionsProfile>
+
+		<UseLocalReliableMessagingProjectReferences>true</UseLocalReliableMessagingProjectReferences>
 	</PropertyGroup>
 
 	<ItemGroup>
@@ -30,7 +32,6 @@
 	</ItemGroup>
 
 	<ItemGroup>
-		<ProjectReference Include="..\..\src\Ruya.Services.ReliableMessaging\Ruya.Services.ReliableMessaging.csproj" />
 		<ProjectReference Include="..\..\src\Ruya.Services.ReliableMessaging.EntityFrameworkCore\Ruya.Services.ReliableMessaging.EntityFrameworkCore.csproj" />
 	</ItemGroup>
 
