@@ -5,7 +5,10 @@ namespace Ruya.Primitives;
 
 public static class HostEnvironmentExtensions
 {
-    public static bool IsIntegration(this IHostEnvironment env) => env.IsEnvironment(Constants.Environments.Integration);
+    extension(IHostEnvironment env)
+    {
+        public bool IsIntegration() => env.IsEnvironment(Constants.Environments.Integration);
 
-    public static bool IsTesting(this IHostEnvironment env) => env.IsEnvironment(Constants.Environments.Testing);
+        public bool IsTesting() => env.IsEnvironment(Constants.Environments.Testing);
+    }
 }

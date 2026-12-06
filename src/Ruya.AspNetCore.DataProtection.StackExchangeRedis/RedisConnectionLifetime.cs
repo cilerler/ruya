@@ -1,4 +1,5 @@
 using System;
+using System.Threading;
 using System.Threading.Tasks;
 
 using StackExchange.Redis;
@@ -8,7 +9,7 @@ namespace Ruya.AspNetCore.DataProtection.StackExchangeRedis;
 internal sealed class RedisConnectionLifetime : IDisposable, IAsyncDisposable
 {
     private readonly Func<Task<IConnectionMultiplexer>> _connectionFactory;
-    private readonly object _sync = new();
+    private readonly Lock _sync = new();
     private ConnectionAttempt? _currentAttempt;
     private IConnectionMultiplexer? _ownedConnection;
     private bool _disposed;

@@ -235,8 +235,8 @@ internal sealed class RedisMessageQueue : IMessageQueue
 
         var connection = await GetConnectionAsync(cancellationToken);
         var db = connection.GetDatabase(_options.Database);
-        var messageIds = new List<string>(messageList.Count);
-        var streamChannels = new HashSet<string>(StringComparer.Ordinal);
+        List<string> messageIds = [with(messageList.Count)];
+        HashSet<string> streamChannels = [with(StringComparer.Ordinal)];
 
         // Use Redis batch/pipeline for efficient bulk operations
         var batch = db.CreateBatch();
@@ -630,7 +630,7 @@ internal sealed class RedisMessageQueue : IMessageQueue
         }
 
         // Create individual subscription for each topic
-        var subscriptions = new List<IMessageSubscription>(topicList.Count);
+        List<IMessageSubscription> subscriptions = [with(topicList.Count)];
 
         try
         {

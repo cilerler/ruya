@@ -474,6 +474,33 @@ public sealed class MessageQueueCoreConformanceTests
         Assert.IsFalse(result.Data.ContainsKey(RecordingProvider.ProviderType));
     }
 
+    [TestMethod]
+    public void MessageResult_SupportsExhaustiveUnionPatternMatchingAndCompatibilityProperties()
+    {
+        static string Describe(MessageResult result) => result switch
+        {
+            MessageSucceeded => "succeeded",
+            MessageRetried(var reason) => $"retry:{reason}",
+            MessageRejected(var reason) => $"reject:{reason}",
+        };
+
+        var success = MessageResult.Success();
+        var retry = MessageResult.Retry("transient");
+        var reject = MessageResult.Reject("invalid");
+
+        Assert.AreEqual("succeeded", Describe(success));
+        Assert.AreEqual(MessageStatus.Success, success.Status);
+        Assert.IsNull(success.Reason);
+
+        Assert.AreEqual("retry:transient", Describe(retry));
+        Assert.AreEqual(MessageStatus.Retry, retry.Status);
+        Assert.AreEqual("transient", retry.Reason);
+
+        Assert.AreEqual("reject:invalid", Describe(reject));
+        Assert.AreEqual(MessageStatus.Reject, reject.Status);
+        Assert.AreEqual("invalid", reject.Reason);
+    }
+
     private static ServiceProvider CreateBlockingProvider(TimeSpan defaultTimeout)
     {
         var services = new ServiceCollection();

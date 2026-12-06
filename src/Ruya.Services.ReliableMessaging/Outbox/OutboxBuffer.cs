@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Threading;
 
 namespace Ruya.Services.ReliableMessaging.Outbox;
 
@@ -7,7 +8,7 @@ namespace Ruya.Services.ReliableMessaging.Outbox;
 public sealed class OutboxBuffer<TContext> : IOutboxBuffer<TContext>
 {
 	private readonly List<ReliableMessageEnvelope> _items = new();
-	private readonly object _sync = new();
+	private readonly Lock _sync = new();
 
 	public void Add(ReliableMessageEnvelope envelope)
 	{

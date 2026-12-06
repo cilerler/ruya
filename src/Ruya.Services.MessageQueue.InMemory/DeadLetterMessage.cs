@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Threading;
 using Microsoft.Extensions.Options;
 
 namespace Ruya.Services.MessageQueue.InMemory;
@@ -82,7 +83,7 @@ internal sealed class InMemoryDeadLetterStore : IInMemoryDeadLetterStore
     {
         private readonly int _capacity;
         private readonly Queue<InMemoryDeadLetterMessage> _messages = new();
-        private readonly object _gate = new();
+        private readonly Lock _gate = new();
 
         public BoundedDeadLetterBuffer(int capacity)
         {

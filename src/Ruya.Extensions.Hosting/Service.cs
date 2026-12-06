@@ -55,7 +55,7 @@ public abstract class WorkerBackgroundService<TSettings> : IHostedLifecycleServi
     private readonly HealthCheckService _healthCheckService;
     private readonly IHostApplicationLifetime _hostApplicationLifetime;
     private readonly CancellationTokenSource _cancellationTokenSource = new();
-    private readonly object _statisticsLock = new();
+    private readonly Lock _statisticsLock = new();
 
     // Health tracking (thread-safe via _statisticsLock)
     private readonly Queue<double> _executionDurations = new();

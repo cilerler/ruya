@@ -16,13 +16,16 @@ Configure `appsettings.json`:
 {
   "CloudStorage": {
     "Azure": {
-      "ConnectionStringKey": "AzureStorage"
+      "ConnectionStringKey": "AzureStorage",
+      "EnsureContainerExists": false
     }
   }
 }
 ```
 
 `ConnectionStringKey` is a catalog entry. Supply the matching `ConnectionStrings:AzureStorage` value through an application secret provider; do not commit storage credentials to normal settings files.
+
+`EnsureContainerExists` defaults to `true` (checks `ExistsAsync` once per container on the first write and creates missing containers if absent). Set it to `false` in production when containers are provisioned externally so writes make zero container-level calls and work with least-privilege blob-only credentials.
 
 ## Usage
 

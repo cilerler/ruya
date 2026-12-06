@@ -210,7 +210,7 @@ internal sealed class RedisSubscription : IMessageSubscription
 
     private async Task SubscribeAllAsync(CancellationToken cancellationToken)
     {
-        var subscribed = new List<RedisChannel>(_channels.Count);
+        List<RedisChannel> subscribed = [with(_channels.Count)];
         try
         {
             foreach (var channel in _channels)
@@ -232,7 +232,7 @@ internal sealed class RedisSubscription : IMessageSubscription
 
     private async Task UnsubscribeAllAsync(CancellationToken cancellationToken)
     {
-        var unsubscribed = new List<RedisChannel>(_channels.Count);
+        List<RedisChannel> unsubscribed = [with(_channels.Count)];
         try
         {
             foreach (var channel in _channels)

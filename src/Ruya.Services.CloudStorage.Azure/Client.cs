@@ -28,6 +28,8 @@ public class Client : ICloudFileService
 
     private readonly ILogger _logger;
     private readonly BlobServiceClient _serviceClient;
+    private readonly bool _ensureContainerExists;
+    private readonly ConcurrentDictionary<string, SemaphoreSlim> _containerInitLocks = new();
 
     // Cache to avoid calling CreateIfNotExistsAsync on every request.
     // Key: Bucket/Container Name, Value: True if exists (we only cache existence)
@@ -42,17 +44,18 @@ public class Client : ICloudFileService
     private static readonly Counter<long> _filesFailed = _meter.CreateCounter<long>("files_failed");
 
     public Client(IConfiguration configuration, ILogger<Client> logger, IOptions<Setting> options)
-        : this(logger, CreateBlobServiceClient(configuration, GetSettings(options)))
+        : this(logger, CreateBlobServiceClient(configuration, GetSettings(options)), GetSettings(options).EnsureContainerExists)
     {
     }
 
-    public Client(ILogger<Client> logger, BlobServiceClient serviceClient)
+    public Client(ILogger<Client> logger, BlobServiceClient serviceClient, bool ensureContainerExists = true)
     {
         ArgumentNullException.ThrowIfNull(logger);
         ArgumentNullException.ThrowIfNull(serviceClient);
 
         _logger = logger;
         _serviceClient = serviceClient;
+        _ensureContainerExists = ensureContainerExists;
     }
 
     private static BlobServiceClient CreateBlobServiceClient(IConfiguration configuration, Setting settings)
@@ -268,13 +271,13 @@ public class Client : ICloudFileService
              var sourceContainer = await GetContainerClientAsync(sourceBucketName, createIfMissing: false, cancellationToken);
              var sourceBlob = sourceContainer.GetBlobClient(sourceFileName);
 
-             var destinationContainer = await GetContainerClientAsync(destinationBucketName, createIfMissing: true, cancellationToken);
-             var destinationBlob = destinationContainer.GetBlobClient(destinationFileName);
-
              if (!await sourceBlob.ExistsAsync(cancellationToken))
              {
                   throw new FileNotFoundException($"Source file {sourceFileName} in bucket {sourceBucketName} not found.");
              }
+
+             var destinationContainer = await GetContainerClientAsync(destinationBucketName, createIfMissing: true, cancellationToken);
+             var destinationBlob = destinationContainer.GetBlobClient(destinationFileName);
 
              var sourceUri = GetBlobSasUri(sourceBlob, BlobSasPermissions.Read, 60);
 
@@ -303,7 +306,7 @@ public class Client : ICloudFileService
         try
         {
              containerClient = await GetContainerClientAsync(bucketName, createIfMissing: false, cancellationToken);
-             blobs = containerClient.GetBlobsAsync(prefix: prefix, cancellationToken: cancellationToken);
+             blobs = containerClient.GetBlobsAsync(BlobTraits.None, BlobStates.None, prefix: prefix, cancellationToken: cancellationToken);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -389,14 +392,33 @@ public class Client : ICloudFileService
     {
         var containerClient = _serviceClient.GetBlobContainerClient(bucketName);
 
-        if (!createIfMissing || _containerExistenceCache.ContainsKey(bucketName))
+        if (!_ensureContainerExists || !createIfMissing || _containerExistenceCache.ContainsKey(bucketName))
         {
             return containerClient;
         }
 
-        await containerClient.CreateIfNotExistsAsync(cancellationToken: cancellationToken);
-        _containerExistenceCache.TryAdd(bucketName, true);
-        
+        var containerLock = _containerInitLocks.GetOrAdd(bucketName, static _ => new SemaphoreSlim(1, 1));
+        await containerLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            if (_containerExistenceCache.ContainsKey(bucketName))
+            {
+                return containerClient;
+            }
+
+            // Avoid an expected 409 response in dependency telemetry for existing containers.
+            if (!(await containerClient.ExistsAsync(cancellationToken).ConfigureAwait(false)).Value)
+            {
+                await containerClient.CreateIfNotExistsAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
+            }
+
+            _containerExistenceCache.TryAdd(bucketName, true);
+        }
+        finally
+        {
+            containerLock.Release();
+        }
+
         return containerClient;
     }
 

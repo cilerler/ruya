@@ -1,13 +1,13 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
 	<PropertyGroup>
-		<TargetFramework>net8.0</TargetFramework>
+		<TargetFramework>net11.0</TargetFramework>
 	</PropertyGroup>
 
 	<PropertyGroup>
 		<Description>RabbitMQ provider implementation</Description>
 		<PackageTags>messaging;rabbitmq;amqp;event-driven</PackageTags>
-		<Version>8.2</Version>
+		<Version>11.0</Version>
 	</PropertyGroup>
 
 	<ItemGroup Condition="'$(Configuration)' == 'Release' And '$(UseLocalMessageQueueProjectReference)' != 'true'">

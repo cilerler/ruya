@@ -1,17 +1,16 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
 	<PropertyGroup>
-		<TargetFramework>net8.0</TargetFramework>
+		<TargetFramework>net11.0</TargetFramework>
 	</PropertyGroup>
 
 	<PropertyGroup>
 		<Description>Transactional Outbox + Inbox pattern primitives for reliable messaging. Persistence-agnostic and transport-agnostic. Pair with Ruya.Services.ReliableMessaging.EntityFrameworkCore for EF Core storage and Ruya.Services.ReliableMessaging.MessageQueue for Ruya.Services.MessageQueue integration.</Description>
 		<PackageTags>messaging;reliable-messaging;outbox;inbox;transactional-outbox;exactly-once;event-driven</PackageTags>
-		<Version>8.2</Version>
+		<Version>11.0</Version>
 	</PropertyGroup>
 
 	<ItemGroup>
-		<PackageReference Include="System.Text.Json" />
 		<PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
 		<PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
 		<PackageReference Include="Microsoft.Extensions.Options" />

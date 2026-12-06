@@ -1,13 +1,13 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
 	<PropertyGroup>
-		<TargetFramework>net8.0</TargetFramework>
+		<TargetFramework>net11.0</TargetFramework>
 	</PropertyGroup>
 
 	<PropertyGroup>
 		<Description>Comprehensive OpenTelemetry configuration with HTTP body capture, SQL sanitization, K8s detection, and configurable sampling.</Description>
 		<PackageTags>opentelemetry, tracing, metrics, observability, logging</PackageTags>
-		<Version>8.2</Version>
+		<Version>11.0</Version>
 		<!-- Several official OpenTelemetry instrumentations remain prerelease while the stable Ruya package consumes them intentionally. -->
 		<NoWarn>$(NoWarn);NU5104</NoWarn>
 	</PropertyGroup>

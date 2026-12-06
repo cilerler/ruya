@@ -1,13 +1,13 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
 	<PropertyGroup>
-		<TargetFramework>net8.0</TargetFramework>
+		<TargetFramework>net11.0</TargetFramework>
 	</PropertyGroup>
 
 	<PropertyGroup>
 		<Description>Extensions for hosting background worker services with advanced scheduling and reliability features.</Description>
 		<PackageTags>hosting, background-service, worker, cron, resilience, health-check</PackageTags>
-		<Version>8.2</Version>
+		<Version>11.0</Version>
 	</PropertyGroup>
 
 	<ItemGroup Condition="'$(Configuration)' == 'Release'">

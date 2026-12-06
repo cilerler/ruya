@@ -14,7 +14,7 @@ public sealed class CompositeSubscription : IMessageSubscription
 {
     private readonly IReadOnlyList<IMessageSubscription> _subscriptions;
     private readonly List<Exception> _errors;
-    private readonly object _lock = new object();  // Lock for IsActive check and error collection to prevent TOCTOU race
+    private readonly Lock _lock = new();  // Lock for IsActive check and error collection to prevent TOCTOU race
     private volatile bool _disposed;
 
     public CompositeSubscription(IEnumerable<IMessageSubscription> subscriptions)

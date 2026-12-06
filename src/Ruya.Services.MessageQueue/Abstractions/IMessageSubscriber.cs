@@ -73,34 +73,62 @@ public interface IMessageSubscription : IAsyncDisposable
 }
 
 /// <summary>
-/// Result of message processing
+/// Indicates that message processing succeeded.
 /// </summary>
-public sealed class MessageResult
+public sealed record MessageSucceeded;
+
+/// <summary>
+/// Indicates that message processing failed and should be retried.
+/// </summary>
+/// <param name="Reason">Optional retry reason.</param>
+public sealed record MessageRetried(string? Reason = null);
+
+/// <summary>
+/// Indicates that message processing failed and should be rejected.
+/// </summary>
+/// <param name="Reason">Optional rejection reason.</param>
+public sealed record MessageRejected(string? Reason = null);
+
+/// <summary>
+/// Result of message processing as a C# 15 union type.
+/// </summary>
+public union MessageResult(MessageSucceeded, MessageRetried, MessageRejected)
 {
     /// <summary>
     /// Message was processed successfully
     /// </summary>
-    public static MessageResult Success() => new() { Status = MessageStatus.Success };
+    public static MessageResult Success() => new MessageSucceeded();
 
     /// <summary>
     /// Message processing failed and should be retried
     /// </summary>
-    public static MessageResult Retry(string? reason = null) => new() { Status = MessageStatus.Retry, Reason = reason };
+    public static MessageResult Retry(string? reason = null) => new MessageRetried(reason);
 
     /// <summary>
     /// Message processing failed and should be rejected (sent to DLQ)
     /// </summary>
-    public static MessageResult Reject(string? reason = null) => new() { Status = MessageStatus.Reject, Reason = reason };
+    public static MessageResult Reject(string? reason = null) => new MessageRejected(reason);
 
     /// <summary>
     /// Message processing status
     /// </summary>
-    public required MessageStatus Status { get; init; }
+    public MessageStatus Status => this switch
+    {
+        MessageSucceeded => MessageStatus.Success,
+        MessageRetried => MessageStatus.Retry,
+        MessageRejected => MessageStatus.Reject,
+        _ => default
+    };
 
     /// <summary>
     /// Optional reason for the result
     /// </summary>
-    public string? Reason { get; init; }
+    public string? Reason => this switch
+    {
+        MessageRetried r => r.Reason,
+        MessageRejected r => r.Reason,
+        _ => null
+    };
 }
 
 /// <summary>

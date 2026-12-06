@@ -1,13 +1,13 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
 	<PropertyGroup>
-		<TargetFramework>net8.0</TargetFramework>
+		<TargetFramework>net11.0</TargetFramework>
 	</PropertyGroup>
 
 	<PropertyGroup>
 		<Description>Core implementation of the distributed lock manager. Provides lock manager implementation with heartbeat support, health checks, and telemetry.</Description>
 		<PackageTags>distributed-lock;locking;concurrency;core</PackageTags>
-		<Version>8.2</Version>
+		<Version>11.0</Version>
 	</PropertyGroup>
 
 	<ItemGroup>

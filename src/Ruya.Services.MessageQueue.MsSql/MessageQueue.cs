@@ -146,7 +146,7 @@ internal sealed class MsSqlMessageQueue : IMessageQueue
         await using var transaction = (SqlTransaction)await connection.BeginTransactionAsync(cancellationToken);
         var telemetryScopes = new List<MessageQueueTelemetry.PublishScope<TMessage>>(messageList.Count);
         var batchParent = Activity.Current?.Context ?? default;
-        var messageIds = new List<string>(messageList.Count);
+        List<string> messageIds = [with(messageList.Count)];
         var topologyByTopic = new Dictionary<string, TopologyNames.Names>(StringComparer.Ordinal)
         {
             [topic] = topology,
@@ -296,7 +296,7 @@ internal sealed class MsSqlMessageQueue : IMessageQueue
         }
 
         // Create individual subscription for each topic
-        var subscriptions = new List<IMessageSubscription>(topicList.Count);
+        List<IMessageSubscription> subscriptions = [with(topicList.Count)];
 
         try
         {

@@ -488,4 +488,27 @@ public class DistributedLockTests
         // Assert - Should succeed because heartbeat extends lock with default interval
         Assert.IsTrue(result.IsSuccess, "Long operation should succeed with default heartbeat interval");
     }
+
+    [TestMethod]
+    public void LockResult_SupportsExhaustiveUnionPatternMatchingAndCompatibilityMembers()
+    {
+        static string Describe(LockResult result) => result switch
+        {
+            LockSucceeded => "succeeded",
+            LockFailed(var status, var message) => $"failed:{status}:{message}",
+        };
+
+        var succeeded = LockResult.Succeeded();
+        var failed = LockResult.Failed(LockStatus.AlreadyLocked, "timed out");
+
+        Assert.AreEqual("succeeded", Describe(succeeded));
+        Assert.IsTrue(succeeded.IsSuccess);
+        Assert.AreEqual(LockStatus.Success, succeeded.Status);
+        Assert.IsNull(succeeded.ErrorMessage);
+
+        Assert.AreEqual("failed:AlreadyLocked:timed out", Describe(failed));
+        Assert.IsFalse(failed.IsSuccess);
+        Assert.AreEqual(LockStatus.AlreadyLocked, failed.Status);
+        Assert.AreEqual("timed out", failed.ErrorMessage);
+    }
 }

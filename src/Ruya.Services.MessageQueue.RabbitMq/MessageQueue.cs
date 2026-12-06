@@ -139,7 +139,7 @@ internal sealed class RabbitMQMessageQueue : IMessageQueue
             // Publisher confirms are enabled at channel creation time via ChannelPool
 
 
-            var messageIds = new List<string>(messageList.Count);
+            List<string> messageIds = [with(messageList.Count)];
 
             // Confirm-enabled BasicPublishAsync waits for broker acknowledgement. One deadline
             // bounds the complete batch while preserving the caller's cancellation token.
@@ -346,7 +346,7 @@ internal sealed class RabbitMQMessageQueue : IMessageQueue
         }
 
         // Create individual subscription for each topic
-        var subscriptions = new List<IMessageSubscription>(topicList.Count);
+        List<IMessageSubscription> subscriptions = [with(topicList.Count)];
 
         try
         {

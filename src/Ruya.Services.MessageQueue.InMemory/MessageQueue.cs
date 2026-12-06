@@ -40,7 +40,7 @@ internal sealed class InMemoryMessageQueue : IMessageQueue
 
     // Cancellation token for disposal to cancel delayed delivery tasks
     private readonly CancellationTokenSource _disposalCts = new();
-    private readonly object _lifecycleGate = new();
+    private readonly Lock _lifecycleGate = new();
     private readonly TaskCompletionSource _disposeCompletion = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     private int _disposeState;
@@ -176,7 +176,7 @@ internal sealed class InMemoryMessageQueue : IMessageQueue
             return Array.Empty<string>();
         }
 
-        var messageIds = new List<string>(messageList.Count);
+        List<string> messageIds = [with(messageList.Count)];
 
         foreach (var message in messageList)
         {
@@ -272,7 +272,7 @@ internal sealed class InMemoryMessageQueue : IMessageQueue
         }
 
         // Create individual subscription for each topic
-        var subscriptions = new List<IMessageSubscription>(topicList.Count);
+        List<IMessageSubscription> subscriptions = [with(topicList.Count)];
 
         try
         {
@@ -491,7 +491,7 @@ internal sealed class InMemoryMessageQueue : IMessageQueue
         private readonly string _topic;
         private readonly ILogger _logger;
         private readonly Dictionary<string, ConsumerGroupState> _consumerGroups = new(StringComparer.Ordinal);
-        private readonly object _consumerGroupsLock = new();
+        private readonly Lock _consumerGroupsLock = new();
 
         public TopicManager(string topic, ILogger logger)
         {
@@ -575,7 +575,7 @@ internal sealed class InMemoryMessageQueue : IMessageQueue
                 return;
             }
 
-            var tasks = new List<Task>(consumerGroups.Length);
+            List<Task> tasks = [with(consumerGroups.Length)];
             foreach (var consumerGroup in consumerGroups)
             {
                 tasks.Add(consumerGroup.Buffer.WriteAsync(message, cancellationToken).AsTask());

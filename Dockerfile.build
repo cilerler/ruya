@@ -7,7 +7,7 @@
 # ============================================================================
 
 # Build stage
-FROM mcr.microsoft.com/dotnet/sdk:10.0-preview AS build
+FROM mcr.microsoft.com/dotnet/sdk:11.0 AS build
 
 ARG PROJECT_PATH
 ARG TEST_PROJECT_PATH=""
@@ -24,11 +24,13 @@ ENV DOTNET_NOLOGO=true \
 WORKDIR /src
 
 # Copy solution and project files first for layer caching
-COPY *.sln ./
+COPY *.slnx ./
 COPY Directory.Build.props ./
+COPY Directory.Build.targets ./
 COPY Directory.Packages.props ./
+COPY global.json ./
 COPY src/*/*.csproj ./src/
-COPY test/*/*.csproj ./test/
+COPY tests/*/*.csproj ./tests/
 
 # Restructure copied files (they end up flat, need to be in folders)
 RUN for file in src/*.csproj; do \
@@ -36,10 +38,10 @@ RUN for file in src/*.csproj; do \
       mkdir -p "src/$dir"; \
       mv "$file" "src/$dir/"; \
     done && \
-    for file in test/*.csproj; do \
+    for file in tests/*.csproj; do \
       dir=$(basename "$file" .csproj); \
-      mkdir -p "test/$dir"; \
-      mv "$file" "test/$dir/"; \
+      mkdir -p "tests/$dir"; \
+      mv "$file" "tests/$dir/"; \
     done 2>/dev/null || true
 
 # Configure additional NuGet source if provided
@@ -88,7 +90,7 @@ FROM scratch AS artifacts
 COPY --from=build /app/artifacts /artifacts
 
 # Default stage - can be used to extract artifacts
-FROM mcr.microsoft.com/dotnet/runtime-deps:10.0-preview-alpine AS final
+FROM mcr.microsoft.com/dotnet/runtime-deps:11.0-alpine AS final
 WORKDIR /app
 COPY --from=build /app/artifacts ./artifacts
 

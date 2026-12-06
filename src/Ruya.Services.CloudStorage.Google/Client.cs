@@ -183,7 +183,7 @@ public class Client : ICloudFileService, IDisposable
 
     private static GoogleCredential GetGoogleCredentials(StorageServiceSettings settings)
     {
-		return GoogleCredential.FromJson(settings.Credential);
+		return CredentialFactory.FromJson<ServiceAccountCredential>(settings.Credential).ToGoogleCredential();
     }
 
     public async Task<CloudFileMetadata> GetFileMetadataAsync(string bucketName, string fileName, CancellationToken cancellationToken = default)
@@ -516,7 +516,7 @@ public class Client : ICloudFileService, IDisposable
             // Ignore format exception and try fallback
         }
 
-        return obj.Updated;
+        return null;
     }
 
     private FileStream OpenUploadSourceFile(string sourcePath, CancellationToken cancellationToken)

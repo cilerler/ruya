@@ -76,7 +76,7 @@ public class ClaimsPrincipalExtensionsTests
     {
         // Act & Assert
         Assert.ThrowsExactly<ArgumentNullException>(
-            () => ClaimsPrincipalExtensions.GetScopes(null!));
+            () => ((ClaimsPrincipal)null!).GetScopes());
     }
 
     [TestMethod]
@@ -291,7 +291,7 @@ public class ClaimsPrincipalExtensionsTests
     {
         // Act & Assert
         Assert.ThrowsExactly<ArgumentNullException>(
-            () => ClaimsPrincipalExtensions.GetSubject(null!));
+            () => ((ClaimsPrincipal)null!).GetSubject());
     }
 
     [TestMethod]
@@ -341,7 +341,7 @@ public class ClaimsPrincipalExtensionsTests
     {
         // Act & Assert
         Assert.ThrowsExactly<ArgumentNullException>(
-            () => ClaimsPrincipalExtensions.GetActorChain(null!));
+            () => ((ClaimsPrincipal)null!).GetActorChain());
     }
 
     [TestMethod]
@@ -530,7 +530,7 @@ public class ClaimsPrincipalExtensionsTests
     {
         // Act & Assert
         Assert.ThrowsExactly<ArgumentNullException>(
-            () => ClaimsPrincipalExtensions.IsOnBehalfOf(null!));
+            () => ((ClaimsPrincipal)null!).IsOnBehalfOf());
     }
 
     [TestMethod]
@@ -573,7 +573,7 @@ public class ClaimsPrincipalExtensionsTests
     {
         // Act & Assert
         Assert.ThrowsExactly<ArgumentNullException>(
-            () => ClaimsPrincipalExtensions.GetOriginalSubject(null!));
+            () => ((ClaimsPrincipal)null!).GetOriginalSubject());
     }
 
     [TestMethod]

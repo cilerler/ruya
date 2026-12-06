@@ -1,17 +1,16 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
 	<PropertyGroup>
-		<TargetFramework>net8.0</TargetFramework>
+		<TargetFramework>net11.0</TargetFramework>
 	</PropertyGroup>
 
 	<PropertyGroup>
 		<Description>Core abstractions and infrastructure for a messaging framework - A modern, provider-agnostic messaging framework for .NET</Description>
 		<PackageTags>messaging;rabbitmq;redis;service-bus;pub-sub;event-driven</PackageTags>
-		<Version>8.2</Version>
+		<Version>11.0</Version>
 	</PropertyGroup>
 
 	<ItemGroup>
-		<PackageReference Include="System.Text.Json" />
 		<PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
 		<PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
 		<PackageReference Include="Microsoft.Extensions.Options" />

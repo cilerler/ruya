@@ -262,10 +262,15 @@ public static class MessageQueueSubscribeWithInboxExtensions
 			topic,
 			async _ =>
 			{
-				handlerResult = await handler(scope.ServiceProvider, context).ConfigureAwait(false)
-					?? throw new InvalidOperationException("The inbox handler returned null.");
+				var currentResult = await handler(scope.ServiceProvider, context).ConfigureAwait(false);
+				if (currentResult.Value is null)
+				{
+					throw new InvalidOperationException("The inbox handler returned an uninitialized MessageResult.");
+				}
 
-				return handlerResult.Status == MessageStatus.Success
+				handlerResult = currentResult;
+
+				return currentResult is MessageSucceeded
 					? InboxWorkResult.Processed
 					: InboxWorkResult.Abandoned;
 			},

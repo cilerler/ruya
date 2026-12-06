@@ -1,17 +1,28 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
 	<PropertyGroup>
-		<TargetFramework>net8.0</TargetFramework>
+		<TargetFramework>net11.0</TargetFramework>
 	</PropertyGroup>
 
 	<PropertyGroup>
 		<Description>Ruya.Services.MessageQueue adapter for Ruya.Services.ReliableMessaging. Provides the IOutboundDispatcher bridge that forwards outbox envelopes to the configured message broker, plus a SubscribeWithInbox helper for consumer-side dedup via IInboxStore.</Description>
 		<PackageTags>messaging;reliable-messaging;outbox;inbox;messagequeue</PackageTags>
-		<Version>8.2</Version>
+		<Version>11.0</Version>
 	</PropertyGroup>
 
-	<ItemGroup>
+	<ItemGroup Condition="'$(Configuration)' == 'Release' And '$(UseLocalReliableMessagingProjectReferences)' != 'true'">
+		<PackageReference Include="Ruya.Services.ReliableMessaging" />
+	</ItemGroup>
+
+	<ItemGroup Condition="'$(Configuration)' == 'Debug' Or '$(UseLocalReliableMessagingProjectReferences)' == 'true'">
 		<ProjectReference Include="..\Ruya.Services.ReliableMessaging\Ruya.Services.ReliableMessaging.csproj" />
+	</ItemGroup>
+
+	<ItemGroup Condition="'$(Configuration)' == 'Release' And '$(UseLocalMessageQueueProjectReference)' != 'true'">
+		<PackageReference Include="Ruya.Services.MessageQueue" />
+	</ItemGroup>
+
+	<ItemGroup Condition="'$(Configuration)' == 'Debug' Or '$(UseLocalMessageQueueProjectReference)' == 'true'">
 		<ProjectReference Include="..\Ruya.Services.MessageQueue\Ruya.Services.MessageQueue.csproj" />
 	</ItemGroup>
 
