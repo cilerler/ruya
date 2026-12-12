@@ -1,6 +1,7 @@
 using System;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Ruya.Services.CloudStorage.Abstractions;
@@ -69,7 +70,9 @@ namespace Ruya
 						serviceProvider.GetRequiredService<IOptions<Setting>>()));
 			}
 
-            serviceCollection.AddCloudStorageFactory();
+			serviceCollection.TryAddSingleton<ICloudFileService>(
+				static serviceProvider => serviceProvider.GetRequiredKeyedService<ICloudFileService>(Setting.ProviderName));
+			serviceCollection.AddCloudStorageFactory();
             return serviceCollection;
 		}
 	}

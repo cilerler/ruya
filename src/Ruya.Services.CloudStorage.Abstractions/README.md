@@ -6,7 +6,7 @@ Core abstractions for the Ruya Cloud Storage framework. It defines a unified, as
 
 -   **Unified Interface**: `ICloudFileService` abstracts away provider differences.
 -   **Stateless Design**: Bucket/Container names are passed per operation, allowing a single instance to manage multiple containers.
--   **Factory Support**: `ICloudStorageFactory` enables using multiple providers in the same application.
+-   **Single & Multi-Provider DI**: Registering any provider also registers a default unkeyed `ICloudFileService` (first registered wins, overridable via `AddDefaultCloudStorage(providerKey)`), while `ICloudStorageFactory` enables using multiple providers side by side.
 -   **Async I/O**: Streaming operations use asynchronous I/O and accept cancellation tokens.
 -   **Observability**: Built-in OpenTelemetry Tracing (`ActivitySource`) and Metrics (`Meter`).
 
@@ -32,13 +32,25 @@ public interface ICloudFileService
 
 ### Object-key semantics
 
-`targetPath` on the two upload methods is the only object-key input normalized by the remote providers. Both local path separators are accepted there, and the returned `CloudFileMetadata.Name` is the canonical key to use for later operations.
+By default, remote providers (`Azure`, `Amazon`, `Google`) normalize `targetPath` on upload methods via `PathNormalizer.ToCloudPath` and treat all non-upload keys and prefixes (`fileName`, `prefix`, copy source and destination names, and signed upload URL `filename`) as **exact provider keys**. This preserves exact keys returned by remote listings (such as keys with double slashes like `reports//2024.pdf`) so metadata, download, delete, and copy operations never target the wrong object.
 
-All other key-shaped inputs are opaque, exact provider keys: `fileName`, `prefix`, both copy file names, and the `filename` used for a signed upload URL. They are deliberately not normalized because a backslash is a valid literal character in S3, Azure Blob Storage, and Google Cloud Storage object names. Pass the canonical `CloudFileMetadata.Name` back rather than reconstructing or renormalizing it. The Local provider maps both separator characters to its host file system and returns canonical names with `/`.
+For applications migrating legacy Windows or database paths, setting `"NormalizeObjectKeys": true` on a remote provider (`CloudStorage:Azure:NormalizeObjectKeys`, `CloudStorage:Amazon:NormalizeObjectKeys`, or `CloudStorage:Google:NormalizeObjectKeys`) opts in to `PathNormalizer` normalization across all operations.
 
-### Using the Factory
+The `Local` provider always maps both `\` and `/` to its host file system and returns canonical names with `/`.
 
-Inject `ICloudStorageFactory` to access specific providers by name:
+### Single-provider vs. multi-provider DI
+
+Single-provider applications can inject `ICloudFileService` directly after registering a provider:
+
+```csharp
+public class DocumentService(ICloudFileService storage)
+{
+    public Task SaveAsync(Stream content, string path, CancellationToken ct)
+        => storage.UploadStreamAsync("documents", content, path, "application/pdf", ct);
+}
+```
+
+Multi-provider applications can inject `ICloudStorageFactory` to access specific providers by name, and optionally call `services.AddDefaultCloudStorage("Azure")` to explicitly choose which keyed provider serves unkeyed `ICloudFileService`:
 
 ```csharp
 public class StorageService

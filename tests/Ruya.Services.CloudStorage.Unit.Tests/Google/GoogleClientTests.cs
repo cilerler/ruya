@@ -1,7 +1,9 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.Diagnostics.Metrics;
 using System.IO;
 using System.Net;
+using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
 using Google;
@@ -75,6 +77,229 @@ public class GoogleClientTests
         var destinationFileName = PathNormalizer.ToCloudPath(rootFile);
 
         Assert.AreEqual(rootFile, destinationFileName);
+    }
+
+    [TestMethod]
+    public async Task GetFileMetadataAsync_WhenNormalizeObjectKeysEnabled_NormalizesPathSeparators()
+    {
+        Mock<StorageClient> storageClient = CreateStorageClientMock();
+        string? capturedObjectName = null;
+        storageClient
+            .Setup(client => client.GetObjectAsync(
+                "bucket",
+                It.IsAny<string>(),
+                null,
+                It.IsAny<CancellationToken>()))
+            .Callback<string, string, GetObjectOptions?, CancellationToken>((_, objectName, _, _) => capturedObjectName = objectName)
+            .ReturnsAsync(new GoogleObject
+            {
+                Bucket = "bucket",
+                Name = "Passports/42.jpeg",
+                Size = 10,
+                ContentType = "image/jpeg"
+            });
+        using var meter = new Meter($"{nameof(GoogleClientTests)}.MetaNorm.{Guid.NewGuid():N}");
+        using Client client = CreateClient(storageClient.Object, meter, ownsStorageClient: false, normalizeObjectKeys: true);
+
+        CloudFileMetadata metadata = await client.GetFileMetadataAsync("bucket", @"Passports\42.jpeg");
+
+        Assert.AreEqual("Passports/42.jpeg", capturedObjectName);
+        Assert.AreEqual("Passports/42.jpeg", metadata.Name);
+    }
+
+    [TestMethod]
+    public async Task DownloadFileAsync_WhenNormalizeObjectKeysEnabled_NormalizesPathSeparators()
+    {
+        Mock<StorageClient> storageClient = CreateStorageClientMock();
+        string? capturedObjectName = null;
+        storageClient
+            .Setup(client => client.DownloadObjectAsync(
+                "bucket",
+                It.IsAny<string>(),
+                It.IsAny<Stream>(),
+                null,
+                It.IsAny<CancellationToken>(),
+                null))
+            .Callback<string, string, Stream, DownloadObjectOptions?, CancellationToken, IProgress<global::Google.Apis.Download.IDownloadProgress>?>(
+                (_, objectName, _, _, _, _) => capturedObjectName = objectName)
+            .ReturnsAsync(new GoogleObject());
+        using var meter = new Meter($"{nameof(GoogleClientTests)}.DownNorm.{Guid.NewGuid():N}");
+        using Client client = CreateClient(storageClient.Object, meter, ownsStorageClient: false, normalizeObjectKeys: true);
+        using var target = new MemoryStream();
+
+        await client.DownloadFileAsync("bucket", @"Passports\42.jpeg", target);
+
+        Assert.AreEqual("Passports/42.jpeg", capturedObjectName);
+    }
+
+    [TestMethod]
+    public async Task DeleteFileAsync_WhenNormalizeObjectKeysEnabled_NormalizesPathSeparators()
+    {
+        Mock<StorageClient> storageClient = CreateStorageClientMock();
+        string? capturedObjectName = null;
+        storageClient
+            .Setup(client => client.DeleteObjectAsync(
+                "bucket",
+                It.IsAny<string>(),
+                null,
+                It.IsAny<CancellationToken>()))
+            .Callback<string, string, DeleteObjectOptions?, CancellationToken>((_, objectName, _, _) => capturedObjectName = objectName)
+            .Returns(Task.CompletedTask);
+        using var meter = new Meter($"{nameof(GoogleClientTests)}.DelNorm.{Guid.NewGuid():N}");
+        using Client client = CreateClient(storageClient.Object, meter, ownsStorageClient: false, normalizeObjectKeys: true);
+
+        await client.DeleteFileAsync("bucket", @"Passports\42.jpeg");
+
+        Assert.AreEqual("Passports/42.jpeg", capturedObjectName);
+    }
+
+    [TestMethod]
+    public async Task CopyFileAsync_WhenNormalizeObjectKeysEnabled_NormalizesSourceAndDestinationPathSeparators()
+    {
+        Mock<StorageClient> storageClient = CreateStorageClientMock();
+        string? capturedSource = null;
+        string? capturedDest = null;
+        storageClient
+            .Setup(client => client.CopyObjectAsync(
+                "source-bucket",
+                It.IsAny<string>(),
+                "dest-bucket",
+                It.IsAny<string>(),
+                null,
+                It.IsAny<CancellationToken>()))
+            .Callback<string, string, string, string, CopyObjectOptions?, CancellationToken>(
+                (_, sourceObjectName, _, destObjectName, _, _) =>
+                {
+                    capturedSource = sourceObjectName;
+                    capturedDest = destObjectName;
+                })
+            .ReturnsAsync(new GoogleObject());
+        using var meter = new Meter($"{nameof(GoogleClientTests)}.CopyNorm.{Guid.NewGuid():N}");
+        using Client client = CreateClient(storageClient.Object, meter, ownsStorageClient: false, normalizeObjectKeys: true);
+
+        await client.CopyFileAsync("source-bucket", @"Passports\42.jpeg", "dest-bucket", @"Archive\42.jpeg");
+
+        Assert.AreEqual("Passports/42.jpeg", capturedSource);
+        Assert.AreEqual("Archive/42.jpeg", capturedDest);
+    }
+
+    [TestMethod]
+    public async Task GetFileListAsync_WhenNormalizeObjectKeysEnabled_NormalizesPrefixSeparators()
+    {
+        Mock<StorageClient> storageClient = CreateStorageClientMock();
+        string? capturedPrefix = null;
+        var enumerator = new Mock<IAsyncEnumerator<GoogleObject>>();
+        enumerator.Setup(e => e.MoveNextAsync()).ReturnsAsync(false);
+        var fileList = new Mock<PagedAsyncEnumerable<GoogleObjects, GoogleObject>>();
+        fileList
+            .Setup(list => list.GetAsyncEnumerator(It.IsAny<CancellationToken>()))
+            .Returns(enumerator.Object);
+        storageClient
+            .Setup(client => client.ListObjectsAsync("bucket", It.IsAny<string?>(), It.IsAny<ListObjectsOptions>()))
+            .Callback<string, string?, ListObjectsOptions>((_, prefix, _) => capturedPrefix = prefix)
+            .Returns(fileList.Object);
+        using var meter = new Meter($"{nameof(GoogleClientTests)}.ListNorm.{Guid.NewGuid():N}");
+        using Client client = CreateClient(storageClient.Object, meter, ownsStorageClient: false, normalizeObjectKeys: true);
+
+        await foreach (CloudFileMetadata _ in client.GetFileListAsync("bucket", @"Passports\"))
+        {
+        }
+
+        Assert.AreEqual("Passports/", capturedPrefix);
+    }
+
+    [TestMethod]
+    public void GetSignedUploadUrl_WhenNormalizeObjectKeysEnabled_NormalizesPathSeparators()
+    {
+        Mock<StorageClient> storageClient = CreateStorageClientMock();
+        using var meter = new Meter($"{nameof(GoogleClientTests)}.SignedNorm.{Guid.NewGuid():N}");
+        using Client client = CreateClient(storageClient.Object, meter, ownsStorageClient: false, normalizeObjectKeys: true);
+
+        string url = client.GetSignedUploadUrl("bucket", @"Passports\42.jpeg", "image/jpeg");
+
+        StringAssert.Contains(url, "Passports/42.jpeg");
+        Assert.IsFalse(url.Contains('\\'));
+    }
+
+    [TestMethod]
+    public async Task GetFileListThenDeleteFileAsync_ByDefault_PreservesExactListedKey()
+    {
+        Mock<StorageClient> storageClient = CreateStorageClientMock();
+        var listedObject = new GoogleObject { Bucket = "bucket", Name = "reports//2024.pdf", Size = 42 };
+        var enumerator = new Mock<IAsyncEnumerator<GoogleObject>>();
+        enumerator
+            .SetupSequence(e => e.MoveNextAsync())
+            .ReturnsAsync(true)
+            .ReturnsAsync(false);
+        enumerator.SetupGet(e => e.Current).Returns(listedObject);
+        var fileList = new Mock<PagedAsyncEnumerable<GoogleObjects, GoogleObject>>();
+        fileList
+            .Setup(list => list.GetAsyncEnumerator(It.IsAny<CancellationToken>()))
+            .Returns(enumerator.Object);
+        storageClient
+            .Setup(client => client.ListObjectsAsync("bucket", null, It.IsAny<ListObjectsOptions>()))
+            .Returns(fileList.Object);
+
+        string? deletedObjectName = null;
+        storageClient
+            .Setup(client => client.DeleteObjectAsync(
+                "bucket",
+                It.IsAny<string>(),
+                null,
+                It.IsAny<CancellationToken>()))
+            .Callback<string, string, DeleteObjectOptions?, CancellationToken>((_, objectName, _, _) => deletedObjectName = objectName)
+            .Returns(Task.CompletedTask);
+
+        using var meter = new Meter($"{nameof(GoogleClientTests)}.ListDelete.{Guid.NewGuid():N}");
+        using Client client = CreateClient(storageClient.Object, meter, ownsStorageClient: false);
+
+        var listed = new List<CloudFileMetadata>();
+        await foreach (CloudFileMetadata item in client.GetFileListAsync("bucket"))
+        {
+            listed.Add(item);
+            await client.DeleteFileAsync("bucket", item.Name);
+        }
+
+        Assert.AreEqual(1, listed.Count);
+        Assert.AreEqual("reports//2024.pdf", listed[0].Name);
+        Assert.AreEqual("reports//2024.pdf", deletedObjectName);
+    }
+
+    [TestMethod]
+    public async Task NonUploadOperations_ByDefault_PreserveExactKeysAndPrefixes()
+    {
+        Mock<StorageClient> storageClient = CreateStorageClientMock();
+        string? capturedObjectName = null;
+        string? capturedPrefix = null;
+        storageClient
+            .Setup(client => client.GetObjectAsync(
+                "bucket",
+                It.IsAny<string>(),
+                null,
+                It.IsAny<CancellationToken>()))
+            .Callback<string, string, GetObjectOptions?, CancellationToken>((_, objectName, _, _) => capturedObjectName = objectName)
+            .ReturnsAsync(new GoogleObject { Bucket = "bucket", Name = "reports//2024.pdf", Size = 10 });
+        var enumerator = new Mock<IAsyncEnumerator<GoogleObject>>();
+        enumerator.Setup(e => e.MoveNextAsync()).ReturnsAsync(false);
+        var fileList = new Mock<PagedAsyncEnumerable<GoogleObjects, GoogleObject>>();
+        fileList
+            .Setup(list => list.GetAsyncEnumerator(It.IsAny<CancellationToken>()))
+            .Returns(enumerator.Object);
+        storageClient
+            .Setup(client => client.ListObjectsAsync("bucket", It.IsAny<string?>(), It.IsAny<ListObjectsOptions>()))
+            .Callback<string, string?, ListObjectsOptions>((_, prefix, _) => capturedPrefix = prefix)
+            .Returns(fileList.Object);
+
+        using var meter = new Meter($"{nameof(GoogleClientTests)}.ExactDefault.{Guid.NewGuid():N}");
+        using Client client = CreateClient(storageClient.Object, meter, ownsStorageClient: false);
+
+        _ = await client.GetFileMetadataAsync("bucket", "reports//2024.pdf");
+        await foreach (CloudFileMetadata _ in client.GetFileListAsync("bucket", "reports//"))
+        {
+        }
+
+        Assert.AreEqual("reports//2024.pdf", capturedObjectName);
+        Assert.AreEqual("reports//", capturedPrefix);
     }
 
     #endregion
@@ -281,7 +506,9 @@ public class GoogleClientTests
         StorageClient storageClient,
         Meter meter,
         bool ownsStorageClient,
-        ILogger<Client>? logger = null)
+        ILogger<Client>? logger = null,
+        UrlSigner? urlSigner = null,
+        bool normalizeObjectKeys = false)
     {
         logger ??= Mock.Of<ILogger<Client>>();
         var tracing = new Mock<IDistributedTracing>();
@@ -289,10 +516,11 @@ public class GoogleClientTests
         meterFactory
             .Setup(factory => factory.Create(It.IsAny<MeterOptions>()))
             .Returns(meter);
-        UrlSigner signer = UrlSigner.FromBlobSigner(Mock.Of<UrlSigner.IBlobSigner>());
+        UrlSigner signer = urlSigner ?? CreateStubUrlSigner();
         IOptions<StorageServiceSettings> options = Options.Create(new StorageServiceSettings
         {
-            Credential = "unused-by-injected-clients"
+            Credential = "unused-by-injected-clients",
+            NormalizeObjectKeys = normalizeObjectKeys
         });
 
         return new Client(
@@ -303,6 +531,17 @@ public class GoogleClientTests
             storageClient,
             signer,
             ownsStorageClient);
+    }
+
+    private static UrlSigner CreateStubUrlSigner()
+    {
+        var signer = new Mock<UrlSigner.IBlobSigner>();
+        signer.SetupGet(s => s.Id).Returns("service-account@test.iam.gserviceaccount.com");
+        signer.SetupGet(s => s.Algorithm).Returns("GOOG4-RSA-SHA256");
+        signer
+            .Setup(s => s.CreateSignature(It.IsAny<byte[]>(), It.IsAny<UrlSigner.BlobSignerParameters>()))
+            .Returns("c2lnbmF0dXJl");
+        return UrlSigner.FromBlobSigner(signer.Object);
     }
 
     #endregion

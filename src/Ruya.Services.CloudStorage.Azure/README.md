@@ -27,16 +27,20 @@ Configure `appsettings.json`:
 
 `EnsureContainerExists` defaults to `true` (checks `ExistsAsync` once per container on the first write and creates missing containers if absent). Set it to `false` in production when containers are provisioned externally so writes make zero container-level calls and work with least-privilege blob-only credentials.
 
+`NormalizeObjectKeys` defaults to `false` (only upload `targetPath` is normalized; metadata/download/delete `fileName`, list `prefix`, copy names, and signed-URL `filename` are exact blob names so keys returned by `GetFileListAsync` round-trip safely). Set `"NormalizeObjectKeys": true` if you need Windows/legacy paths such as `Passports\42.jpeg` normalized across all operations.
+
 ## Usage
+
+Single-provider applications can inject `ICloudFileService` directly (or use `ICloudStorageFactory` when multiple providers are registered):
 
 ```csharp
 public class DocumentService
 {
     private readonly ICloudFileService _storage;
 
-    public DocumentService(ICloudStorageFactory factory)
+    public DocumentService(ICloudFileService storage)
     {
-        _storage = factory.GetService("Azure");
+        _storage = storage;
     }
 
     public async Task UploadDocumentAsync(string filename, Stream content, CancellationToken cancellationToken)
@@ -46,5 +50,3 @@ public class DocumentService
     }
 }
 ```
-
-Only an upload `targetPath` is normalized to `/`. Metadata/download/delete `fileName`, list `prefix`, copy source and destination names, and signed-URL `filename` values are exact blob names. Because `\` can be a literal blob-name character, reuse the canonical `CloudFileMetadata.Name` returned by an upload instead of normalizing later key inputs.

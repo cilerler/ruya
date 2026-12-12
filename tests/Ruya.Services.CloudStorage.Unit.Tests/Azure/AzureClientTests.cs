@@ -640,6 +640,265 @@ public class AzureClientTests
 
     #endregion
 
+    #region Path Normalization Tests
+
+    [TestMethod]
+    public async Task GetFileMetadataAsync_WhenNormalizeObjectKeysEnabled_NormalizesPathSeparators()
+    {
+        string? capturedBlobName = null;
+        var mockSpecificBlobClient = new Mock<BlobClient>();
+        _mockContainerClient
+            .Setup(x => x.GetBlobClient(It.IsAny<string>()))
+            .Callback<string>(name => capturedBlobName = name)
+            .Returns(mockSpecificBlobClient.Object);
+        SetupBlobPropertiesResponse(mockBlobClient: mockSpecificBlobClient);
+        var client = new Client(_mockLogger.Object, _mockServiceClient.Object, ensureContainerExists: true, normalizeObjectKeys: true);
+
+        CloudFileMetadata metadata = await client.GetFileMetadataAsync("container", @"Passports\42.jpeg");
+
+        Assert.AreEqual("Passports/42.jpeg", capturedBlobName);
+        Assert.AreEqual("Passports/42.jpeg", metadata.Name);
+    }
+
+    [TestMethod]
+    public async Task DownloadFileAsync_WhenNormalizeObjectKeysEnabled_NormalizesPathSeparators()
+    {
+        string? capturedBlobName = null;
+        var mockSpecificBlobClient = new Mock<BlobClient>();
+        _mockContainerClient
+            .Setup(x => x.GetBlobClient(It.IsAny<string>()))
+            .Callback<string>(name => capturedBlobName = name)
+            .Returns(mockSpecificBlobClient.Object);
+        mockSpecificBlobClient
+            .Setup(x => x.DownloadToAsync(It.IsAny<Stream>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Mock.Of<Response>());
+        var client = new Client(_mockLogger.Object, _mockServiceClient.Object, ensureContainerExists: true, normalizeObjectKeys: true);
+
+        using var targetStream = new MemoryStream();
+        await client.DownloadFileAsync("container", @"Passports\42.jpeg", targetStream);
+
+        Assert.AreEqual("Passports/42.jpeg", capturedBlobName);
+    }
+
+    [TestMethod]
+    public async Task DeleteFileAsync_WhenNormalizeObjectKeysEnabled_NormalizesPathSeparators()
+    {
+        string? capturedBlobName = null;
+        var mockSpecificBlobClient = new Mock<BlobClient>();
+        _mockContainerClient
+            .Setup(x => x.GetBlobClient(It.IsAny<string>()))
+            .Callback<string>(name => capturedBlobName = name)
+            .Returns(mockSpecificBlobClient.Object);
+        mockSpecificBlobClient
+            .Setup(x => x.DeleteIfExistsAsync(
+                It.IsAny<DeleteSnapshotsOption>(),
+                It.IsAny<BlobRequestConditions>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Response.FromValue(true, Mock.Of<Response>()));
+        var client = new Client(_mockLogger.Object, _mockServiceClient.Object, ensureContainerExists: true, normalizeObjectKeys: true);
+
+        await client.DeleteFileAsync("container", @"Passports\42.jpeg");
+
+        Assert.AreEqual("Passports/42.jpeg", capturedBlobName);
+    }
+
+    [TestMethod]
+    public async Task CopyFileAsync_WhenNormalizeObjectKeysEnabled_NormalizesSourceAndDestinationPathSeparators()
+    {
+        var requestedBlobNames = new List<string>();
+        var mockSourceBlob = new Mock<BlobClient>();
+        var mockDestBlob = new Mock<BlobClient>();
+        var mockCopyOperation = new Mock<CopyFromUriOperation>();
+
+        _mockContainerClient
+            .Setup(x => x.GetBlobClient(It.IsAny<string>()))
+            .Callback<string>(name => requestedBlobNames.Add(name))
+            .Returns((string name) => name == "Passports/42.jpeg" ? mockSourceBlob.Object : mockDestBlob.Object);
+
+        mockSourceBlob
+            .Setup(x => x.ExistsAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Response.FromValue(true, Mock.Of<Response>()));
+        mockSourceBlob.Setup(x => x.CanGenerateSasUri).Returns(true);
+        mockSourceBlob
+            .Setup(x => x.GenerateSasUri(It.IsAny<global::Azure.Storage.Sas.BlobSasBuilder>()))
+            .Returns(new Uri("https://storage.blob.core.windows.net/container/blob?sas"));
+        mockSourceBlob.Setup(x => x.BlobContainerName).Returns("source-container");
+        mockSourceBlob.Setup(x => x.Name).Returns("Passports/42.jpeg");
+
+        mockDestBlob
+            .Setup(x => x.StartCopyFromUriAsync(
+                It.IsAny<Uri>(),
+                It.IsAny<IDictionary<string, string>>(),
+                It.IsAny<AccessTier?>(),
+                It.IsAny<BlobRequestConditions>(),
+                It.IsAny<BlobRequestConditions>(),
+                It.IsAny<RehydratePriority?>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(mockCopyOperation.Object);
+        mockCopyOperation
+            .Setup(x => x.WaitForCompletionAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Mock.Of<Response<long>>());
+        var client = new Client(_mockLogger.Object, _mockServiceClient.Object, ensureContainerExists: true, normalizeObjectKeys: true);
+
+        await client.CopyFileAsync("source-container", @"Passports\42.jpeg", "dest-container", @"Archive\42.jpeg");
+
+        CollectionAssert.AreEqual(new[] { "Passports/42.jpeg", "Archive/42.jpeg" }, requestedBlobNames);
+    }
+
+    [TestMethod]
+    public async Task GetFileListAsync_WhenNormalizeObjectKeysEnabled_NormalizesPrefixSeparators()
+    {
+        string? capturedPrefix = null;
+        var enumerator = new Mock<IAsyncEnumerator<BlobItem>>();
+        enumerator.Setup(e => e.MoveNextAsync()).ReturnsAsync(false);
+        var blobs = new Mock<AsyncPageable<BlobItem>>();
+        blobs
+            .Setup(pageable => pageable.GetAsyncEnumerator(It.IsAny<CancellationToken>()))
+            .Returns(enumerator.Object);
+        _mockContainerClient
+            .Setup(container => container.GetBlobsAsync(
+                It.IsAny<BlobTraits>(),
+                It.IsAny<BlobStates>(),
+                It.IsAny<string>(),
+                It.IsAny<CancellationToken>()))
+            .Callback<BlobTraits, BlobStates, string, CancellationToken>((_, _, prefix, _) => capturedPrefix = prefix)
+            .Returns(blobs.Object);
+        var client = new Client(_mockLogger.Object, _mockServiceClient.Object, ensureContainerExists: true, normalizeObjectKeys: true);
+
+        await foreach (CloudFileMetadata _ in client.GetFileListAsync("container", @"Passports\"))
+        {
+        }
+
+        Assert.AreEqual("Passports/", capturedPrefix);
+    }
+
+    [TestMethod]
+    public void GetSignedUploadUrl_WhenNormalizeObjectKeysEnabled_NormalizesPathSeparators()
+    {
+        string? capturedBlobName = null;
+        var mockSpecificBlobClient = new Mock<BlobClient>();
+        _mockContainerClient
+            .Setup(x => x.GetBlobClient(It.IsAny<string>()))
+            .Callback<string>(name => capturedBlobName = name)
+            .Returns(mockSpecificBlobClient.Object);
+        mockSpecificBlobClient.Setup(x => x.CanGenerateSasUri).Returns(false);
+        var client = new Client(_mockLogger.Object, _mockServiceClient.Object, ensureContainerExists: true, normalizeObjectKeys: true);
+
+        _ = client.GetSignedUploadUrl("container", @"Passports\42.jpeg", "image/jpeg");
+
+        Assert.AreEqual("Passports/42.jpeg", capturedBlobName);
+    }
+
+    [TestMethod]
+    [DataRow("/")]
+    [DataRow(@"\")]
+    [DataRow("///")]
+    [DataRow(@"\\\")]
+    public async Task GetFileMetadataAsync_WhenNormalizeObjectKeysEnabledAndKeyIsOnlySeparators_ThrowsArgumentException(string invalidFileName)
+    {
+        var client = new Client(_mockLogger.Object, _mockServiceClient.Object, ensureContainerExists: true, normalizeObjectKeys: true);
+
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            client.GetFileMetadataAsync("container", invalidFileName));
+    }
+
+    [TestMethod]
+    public async Task GetFileListThenDeleteFileAsync_ByDefault_PreservesExactListedKey()
+    {
+        var listedBlobItem = BlobsModelFactory.BlobItem(
+            name: "reports//2024.pdf",
+            properties: BlobsModelFactory.BlobItemProperties(false, contentLength: 42));
+        var page = Page<BlobItem>.FromValues(new[] { listedBlobItem }, continuationToken: null, Mock.Of<Response>());
+        AsyncPageable<BlobItem> pageable = AsyncPageable<BlobItem>.FromPages(new[] { page });
+        _mockContainerClient
+            .Setup(container => container.GetBlobsAsync(
+                It.IsAny<BlobTraits>(),
+                It.IsAny<BlobStates>(),
+                It.IsAny<string>(),
+                It.IsAny<CancellationToken>()))
+            .Returns(pageable);
+
+        var requestedBlobNames = new List<string>();
+        _mockContainerClient
+            .Setup(x => x.GetBlobClient(It.IsAny<string>()))
+            .Callback<string>(name => requestedBlobNames.Add(name))
+            .Returns(_mockBlobClient.Object);
+        _mockBlobClient
+            .Setup(x => x.DeleteIfExistsAsync(
+                It.IsAny<DeleteSnapshotsOption>(),
+                It.IsAny<BlobRequestConditions>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Response.FromValue(true, Mock.Of<Response>()));
+
+        var listed = new List<CloudFileMetadata>();
+        await foreach (CloudFileMetadata item in _client.GetFileListAsync("container"))
+        {
+            listed.Add(item);
+            await _client.DeleteFileAsync("container", item.Name);
+        }
+
+        Assert.AreEqual(1, listed.Count);
+        Assert.AreEqual("reports//2024.pdf", listed[0].Name);
+        CollectionAssert.AreEqual(new[] { "reports//2024.pdf", "reports//2024.pdf" }, requestedBlobNames);
+    }
+
+    [TestMethod]
+    public async Task NonUploadOperations_ByDefault_PreserveExactKeysAndPrefixes()
+    {
+        var requestedBlobNames = new List<string>();
+        string? capturedPrefix = null;
+        _mockContainerClient
+            .Setup(x => x.GetBlobClient(It.IsAny<string>()))
+            .Callback<string>(name => requestedBlobNames.Add(name))
+            .Returns(_mockBlobClient.Object);
+        SetupBlobPropertiesResponse();
+        _mockBlobClient
+            .Setup(x => x.DownloadToAsync(It.IsAny<Stream>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Mock.Of<Response>());
+        var enumerator = new Mock<IAsyncEnumerator<BlobItem>>();
+        enumerator.Setup(e => e.MoveNextAsync()).ReturnsAsync(false);
+        var blobs = new Mock<AsyncPageable<BlobItem>>();
+        blobs
+            .Setup(pageable => pageable.GetAsyncEnumerator(It.IsAny<CancellationToken>()))
+            .Returns(enumerator.Object);
+        _mockContainerClient
+            .Setup(container => container.GetBlobsAsync(
+                It.IsAny<BlobTraits>(),
+                It.IsAny<BlobStates>(),
+                It.IsAny<string>(),
+                It.IsAny<CancellationToken>()))
+            .Callback<BlobTraits, BlobStates, string, CancellationToken>((_, _, prefix, _) => capturedPrefix = prefix)
+            .Returns(blobs.Object);
+
+        CloudFileMetadata metadata = await _client.GetFileMetadataAsync("container", "reports//2024.pdf");
+        using var target = new MemoryStream();
+        await _client.DownloadFileAsync("container", "reports//2024.pdf", target);
+        _ = _client.GetSignedUploadUrl("container", @"Passports\42.jpeg", "image/jpeg");
+        await foreach (CloudFileMetadata _ in _client.GetFileListAsync("container", "reports//"))
+        {
+        }
+
+        Assert.AreEqual("reports//2024.pdf", metadata.Name);
+        Assert.AreEqual("reports//", capturedPrefix);
+        CollectionAssert.AreEqual(new[] { "reports//2024.pdf", "reports//2024.pdf", @"Passports\42.jpeg" }, requestedBlobNames);
+    }
+
+    #endregion
+
+    #region Bucket Validation Tests
+
+    [TestMethod]
+    [DataRow(null)]
+    [DataRow("")]
+    [DataRow("   ")]
+    public async Task BucketName_WhenNullOrWhitespace_ThrowsArgumentException(string? bucketName)
+    {
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            _client.GetFileMetadataAsync(bucketName!, "file.txt"));
+    }
+
+    #endregion
+
     #region Helper Methods
 
     private void SetupBlobPropertiesResponse(

@@ -541,6 +541,191 @@ public class AmazonClientTests
 
     #endregion
 
+    #region Path Normalization Tests
+
+    [TestMethod]
+    public async Task GetFileMetadataAsync_WhenNormalizeObjectKeysEnabled_NormalizesPathSeparators()
+    {
+        using Client client = CreateClientWithNormalization();
+        GetObjectMetadataRequest? capturedRequest = null;
+        _mockS3Client
+            .Setup(x => x.GetObjectMetadataAsync(It.IsAny<GetObjectMetadataRequest>(), It.IsAny<CancellationToken>()))
+            .Callback<GetObjectMetadataRequest, CancellationToken>((req, _) => capturedRequest = req)
+            .ReturnsAsync(new GetObjectMetadataResponse { ContentLength = 10 });
+        _mockS3Client
+            .Setup(x => x.GetPreSignedURL(It.IsAny<GetPreSignedUrlRequest>()))
+            .Returns("https://signed.url");
+
+        CloudFileMetadata metadata = await client.GetFileMetadataAsync("bucket", @"Passports\42.jpeg");
+
+        Assert.IsNotNull(capturedRequest);
+        Assert.AreEqual("Passports/42.jpeg", capturedRequest.Key);
+        Assert.AreEqual("Passports/42.jpeg", metadata.Name);
+    }
+
+    [TestMethod]
+    public async Task DownloadFileAsync_WhenNormalizeObjectKeysEnabled_NormalizesPathSeparators()
+    {
+        using Client client = CreateClientWithNormalization();
+        GetObjectRequest? capturedRequest = null;
+        _mockS3Client
+            .Setup(x => x.GetObjectAsync(It.IsAny<GetObjectRequest>(), It.IsAny<CancellationToken>()))
+            .Callback<GetObjectRequest, CancellationToken>((req, _) => capturedRequest = req)
+            .ReturnsAsync(new GetObjectResponse { ResponseStream = new MemoryStream(new byte[4]) });
+
+        using var target = new MemoryStream();
+        await client.DownloadFileAsync("bucket", @"Passports\42.jpeg", target);
+
+        Assert.IsNotNull(capturedRequest);
+        Assert.AreEqual("Passports/42.jpeg", capturedRequest.Key);
+    }
+
+    [TestMethod]
+    public async Task DeleteFileAsync_WhenNormalizeObjectKeysEnabled_NormalizesPathSeparators()
+    {
+        using Client client = CreateClientWithNormalization();
+        DeleteObjectRequest? capturedRequest = null;
+        _mockS3Client
+            .Setup(x => x.DeleteObjectAsync(It.IsAny<DeleteObjectRequest>(), It.IsAny<CancellationToken>()))
+            .Callback<DeleteObjectRequest, CancellationToken>((req, _) => capturedRequest = req)
+            .ReturnsAsync(new DeleteObjectResponse());
+
+        await client.DeleteFileAsync("bucket", @"Passports\42.jpeg");
+
+        Assert.IsNotNull(capturedRequest);
+        Assert.AreEqual("Passports/42.jpeg", capturedRequest.Key);
+    }
+
+    [TestMethod]
+    public async Task CopyFileAsync_WhenNormalizeObjectKeysEnabled_NormalizesSourceAndDestinationPathSeparators()
+    {
+        using Client client = CreateClientWithNormalization();
+        CopyObjectRequest? capturedRequest = null;
+        _mockS3Client
+            .Setup(x => x.CopyObjectAsync(It.IsAny<CopyObjectRequest>(), It.IsAny<CancellationToken>()))
+            .Callback<CopyObjectRequest, CancellationToken>((req, _) => capturedRequest = req)
+            .ReturnsAsync(new CopyObjectResponse());
+
+        await client.CopyFileAsync("source-bucket", @"Passports\42.jpeg", "dest-bucket", @"Archive\42.jpeg");
+
+        Assert.IsNotNull(capturedRequest);
+        Assert.AreEqual("Passports/42.jpeg", capturedRequest.SourceKey);
+        Assert.AreEqual("Archive/42.jpeg", capturedRequest.DestinationKey);
+    }
+
+    [TestMethod]
+    public async Task GetFileListAsync_WhenNormalizeObjectKeysEnabled_NormalizesPrefixSeparators()
+    {
+        using Client client = CreateClientWithNormalization();
+        ListObjectsV2Request? capturedRequest = null;
+        _mockS3Client
+            .Setup(x => x.ListObjectsV2Async(It.IsAny<ListObjectsV2Request>(), It.IsAny<CancellationToken>()))
+            .Callback<ListObjectsV2Request, CancellationToken>((req, _) => capturedRequest = req)
+            .ReturnsAsync(new ListObjectsV2Response { S3Objects = new List<S3Object>(), IsTruncated = false });
+
+        await foreach (var _ in client.GetFileListAsync("bucket", @"Passports\"))
+        {
+        }
+
+        Assert.IsNotNull(capturedRequest);
+        Assert.AreEqual("Passports/", capturedRequest.Prefix);
+    }
+
+    [TestMethod]
+    public void GetSignedUploadUrl_WhenNormalizeObjectKeysEnabled_NormalizesPathSeparators()
+    {
+        using Client client = CreateClientWithNormalization();
+        GetPreSignedUrlRequest? capturedRequest = null;
+        _mockS3Client
+            .Setup(x => x.GetPreSignedURL(It.IsAny<GetPreSignedUrlRequest>()))
+            .Callback<GetPreSignedUrlRequest>(req => capturedRequest = req)
+            .Returns("https://signed.url");
+
+        _ = client.GetSignedUploadUrl("bucket", @"Passports\42.jpeg", "image/jpeg");
+
+        Assert.IsNotNull(capturedRequest);
+        Assert.AreEqual("Passports/42.jpeg", capturedRequest.Key);
+    }
+
+    [TestMethod]
+    public async Task GetFileListThenDeleteFileAsync_ByDefault_PreservesExactListedKey()
+    {
+        DeleteObjectRequest? capturedDelete = null;
+        _mockS3Client
+            .Setup(x => x.ListObjectsV2Async(It.IsAny<ListObjectsV2Request>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ListObjectsV2Response
+            {
+                S3Objects = new List<S3Object>
+                {
+                    new() { Key = "reports//2024.pdf", Size = 42, LastModified = DateTime.UtcNow }
+                },
+                IsTruncated = false
+            });
+        _mockS3Client
+            .Setup(x => x.GetPreSignedURL(It.IsAny<GetPreSignedUrlRequest>()))
+            .Returns("https://signed.url");
+        _mockS3Client
+            .Setup(x => x.DeleteObjectAsync(It.IsAny<DeleteObjectRequest>(), It.IsAny<CancellationToken>()))
+            .Callback<DeleteObjectRequest, CancellationToken>((req, _) => capturedDelete = req)
+            .ReturnsAsync(new DeleteObjectResponse());
+
+        var listed = new List<CloudFileMetadata>();
+        await foreach (CloudFileMetadata item in _client.GetFileListAsync("bucket"))
+        {
+            listed.Add(item);
+            await _client.DeleteFileAsync("bucket", item.Name);
+        }
+
+        Assert.AreEqual(1, listed.Count);
+        Assert.AreEqual("reports//2024.pdf", listed[0].Name);
+        Assert.IsNotNull(capturedDelete);
+        Assert.AreEqual("reports//2024.pdf", capturedDelete.Key);
+    }
+
+    [TestMethod]
+    public async Task NonUploadOperations_ByDefault_PreserveExactKeysAndPrefixes()
+    {
+        GetObjectMetadataRequest? capturedMetadata = null;
+        ListObjectsV2Request? capturedList = null;
+        GetPreSignedUrlRequest? capturedSigned = null;
+        _mockS3Client
+            .Setup(x => x.GetObjectMetadataAsync(It.IsAny<GetObjectMetadataRequest>(), It.IsAny<CancellationToken>()))
+            .Callback<GetObjectMetadataRequest, CancellationToken>((req, _) => capturedMetadata = req)
+            .ReturnsAsync(new GetObjectMetadataResponse { ContentLength = 10 });
+        _mockS3Client
+            .Setup(x => x.ListObjectsV2Async(It.IsAny<ListObjectsV2Request>(), It.IsAny<CancellationToken>()))
+            .Callback<ListObjectsV2Request, CancellationToken>((req, _) => capturedList = req)
+            .ReturnsAsync(new ListObjectsV2Response { S3Objects = new List<S3Object>(), IsTruncated = false });
+        _mockS3Client
+            .Setup(x => x.GetPreSignedURL(It.IsAny<GetPreSignedUrlRequest>()))
+            .Callback<GetPreSignedUrlRequest>(req => capturedSigned = req)
+            .Returns("https://signed.url");
+
+        _ = await _client.GetFileMetadataAsync("bucket", "reports//2024.pdf");
+        await foreach (var _ in _client.GetFileListAsync("bucket", "reports//"))
+        {
+        }
+        _ = _client.GetSignedUploadUrl("bucket", @"Passports\42.jpeg", "image/jpeg");
+
+        Assert.AreEqual("reports//2024.pdf", capturedMetadata?.Key);
+        Assert.AreEqual("reports//", capturedList?.Prefix);
+        Assert.AreEqual(@"Passports\42.jpeg", capturedSigned?.Key);
+    }
+
+    private Client CreateClientWithNormalization()
+        => new(
+            _mockLogger.Object,
+            Options.Create(new Setting
+            {
+                AccessKey = "test-key",
+                SecretKey = "test-secret",
+                Region = "us-east-1",
+                NormalizeObjectKeys = true
+            }),
+            _mockS3Client.Object);
+
+    #endregion
+
     /// <summary>
     /// A non-seekable stream wrapper for testing.
     /// </summary>

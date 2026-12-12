@@ -1,4 +1,5 @@
 using System;
+using System.Runtime.CompilerServices;
 
 namespace Ruya.Services.CloudStorage.Abstractions;
 
@@ -51,4 +52,32 @@ public static class PathNormalizer
 
         return $"{normalizedDirectory}/{fileName}";
     }
+
+    /// <summary>
+    /// Validates and normalizes a cloud object key, rejecting empty, whitespace, or separator-only values.
+    /// </summary>
+    /// <param name="path">The object key or relative path to normalize.</param>
+    /// <param name="parameterName">Optional parameter name for argument validation exceptions.</param>
+    /// <returns>The normalized object key using forward slashes.</returns>
+    public static string NormalizeObjectKey(
+        string path,
+        [CallerArgumentExpression(nameof(path))] string? parameterName = null)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(path, parameterName);
+        string normalized = ToCloudPath(path);
+        if (string.IsNullOrWhiteSpace(normalized))
+        {
+            throw new ArgumentException("File name cannot consist solely of path separators.", parameterName);
+        }
+
+        return normalized;
+    }
+
+    /// <summary>
+    /// Normalizes an optional listing prefix to forward slashes while preserving <c>null</c>.
+    /// </summary>
+    /// <param name="prefix">The prefix to normalize, or <c>null</c>.</param>
+    /// <returns>The normalized prefix, or <c>null</c> when <paramref name="prefix"/> is <c>null</c>.</returns>
+    public static string? NormalizePrefix(string? prefix)
+        => prefix is null ? null : ToCloudPath(prefix);
 }

@@ -20,7 +20,6 @@ public class MultiProviderTest
         var myConfiguration = new Dictionary<string, string>
         {
             {"CloudStorage:Azure:ConnectionStringKey", "AzureStorage"},
-            {"CloudStorage:Azure:Container", "mybucket"},
             {"ConnectionStrings:AzureStorage", "UseDevelopmentStorage=true"},
             {"CloudStorage:Local:Path", "/tmp"}
         };

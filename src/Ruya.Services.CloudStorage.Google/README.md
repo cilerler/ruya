@@ -16,16 +16,20 @@ Both a JSON string and a hierarchical configuration object are accepted, so envi
 
 The DI-created client owns and disposes the `StorageClient` it creates. The public constructor that accepts an existing `StorageClient` treats that client as caller-owned and never disposes it.
 
+`NormalizeObjectKeys` defaults to `false` (only upload `targetPath` is normalized; metadata/download/delete `fileName`, list `prefix`, copy names, and signed-URL `filename` are exact Google Cloud Storage object keys so listed keys round-trip safely). Set `"NormalizeObjectKeys": true` to normalize keys and prefixes across all operations.
+
 ## Usage
+
+Single-provider applications can inject `ICloudFileService` directly (or use `ICloudStorageFactory` when multiple providers are registered):
 
 ```csharp
 public class BackupService
 {
     private readonly ICloudFileService _storage;
 
-    public BackupService(ICloudStorageFactory factory)
+    public BackupService(ICloudFileService storage)
     {
-        _storage = factory.GetService("Google");
+        _storage = storage;
     }
 
     public async Task UploadBackupAsync(string filename, string localPath, CancellationToken cancellationToken)
@@ -35,5 +39,3 @@ public class BackupService
     }
 }
 ```
-
-Only an upload `targetPath` is normalized to `/`. Metadata/download/delete `fileName`, list `prefix`, copy source and destination names, and signed-URL `filename` values are exact Google Cloud Storage object keys. Because `\` can be a literal object-name character, reuse the canonical `CloudFileMetadata.Name` returned by an upload instead of normalizing later key inputs.

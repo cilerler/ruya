@@ -26,16 +26,20 @@ Credentials are resolved through the standard AWS credential chain. Do not commi
 
 The DI-created client owns and disposes the `IAmazonS3` client it creates. The public constructor that accepts an existing `IAmazonS3` instance treats it as caller-owned and never disposes it.
 
+`NormalizeObjectKeys` defaults to `false` (only upload `targetPath` is normalized; metadata/download/delete `fileName`, list `prefix`, copy names, and signed-URL `filename` are exact S3 object keys so listed keys round-trip safely). Set `"NormalizeObjectKeys": true` to normalize keys and prefixes across all operations.
+
 ## Usage
+
+Single-provider applications can inject `ICloudFileService` directly (or use `ICloudStorageFactory` when multiple providers are registered):
 
 ```csharp
 public class ImageService
 {
     private readonly ICloudFileService _storage;
 
-    public ImageService(ICloudStorageFactory factory)
+    public ImageService(ICloudFileService storage)
     {
-        _storage = factory.GetService("Amazon");
+        _storage = storage;
     }
 
     public async Task SaveImageAsync(string key, Stream imageStream, CancellationToken cancellationToken)
@@ -45,5 +49,3 @@ public class ImageService
     }
 }
 ```
-
-Only an upload `targetPath` is normalized to `/`. Metadata/download/delete `fileName`, list `prefix`, copy source and destination names, and signed-URL `filename` values are exact S3 object keys. Because `\` can be a literal S3 key character, reuse the canonical `CloudFileMetadata.Name` returned by an upload instead of normalizing later key inputs.
