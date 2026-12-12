@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Diagnostics.Metrics;
 using Microsoft.Extensions.Configuration;
@@ -301,5 +302,65 @@ public sealed class CloudStorageRegistrationTests
         Assert.AreSame(customService, provider.GetRequiredService<ICloudFileService>());
         Assert.IsInstanceOfType<Ruya.Services.CloudStorage.Azure.Client>(
             provider.GetRequiredKeyedService<ICloudFileService>(AzureSetting.ProviderName));
+    }
+
+    [TestMethod]
+    public void AddDefaultCloudStorage_WhenKeyedProviderIsTransient_PreservesTransientLifetime()
+    {
+        var services = new ServiceCollection();
+        services.AddKeyedTransient<ICloudFileService, TrackingCloudFileService>("Transient");
+        services.AddDefaultCloudStorage("Transient");
+
+        using ServiceProvider provider = services.BuildServiceProvider();
+        ICloudFileService first = provider.GetRequiredService<ICloudFileService>();
+        ICloudFileService second = provider.GetRequiredService<ICloudFileService>();
+
+        Assert.AreNotSame(first, second);
+    }
+
+    [TestMethod]
+    public void AddDefaultCloudStorage_WhenKeyedProviderIsScoped_PreservesScopedLifetimeAndScopeValidation()
+    {
+        var services = new ServiceCollection();
+        services.AddKeyedScoped<ICloudFileService, TrackingCloudFileService>("Scoped");
+        services.AddDefaultCloudStorage("Scoped");
+
+        using ServiceProvider provider = services.BuildServiceProvider(
+            new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true });
+
+        Assert.Throws<InvalidOperationException>(() => provider.GetRequiredService<ICloudFileService>());
+
+        ICloudFileService scope1First;
+        using (IServiceScope scope1 = provider.CreateScope())
+        {
+            scope1First = scope1.ServiceProvider.GetRequiredService<ICloudFileService>();
+            ICloudFileService scope1Second = scope1.ServiceProvider.GetRequiredService<ICloudFileService>();
+            ICloudFileService keyed = scope1.ServiceProvider.GetRequiredKeyedService<ICloudFileService>("Scoped");
+
+            Assert.AreSame(scope1First, scope1Second);
+            Assert.AreSame(keyed, scope1First);
+        }
+
+        using IServiceScope scope2 = provider.CreateScope();
+        ICloudFileService scope2First = scope2.ServiceProvider.GetRequiredService<ICloudFileService>();
+        Assert.AreNotSame(scope1First, scope2First);
+    }
+
+    [TestMethod]
+    public void AddDefaultCloudStorage_WhenCalledBeforeKeyedTransientRegistration_DoesNotCacheAsSingleton()
+    {
+        var services = new ServiceCollection();
+        services.AddDefaultCloudStorage("LaterTransient");
+        services.AddKeyedTransient<ICloudFileService, TrackingCloudFileService>("LaterTransient");
+
+        using ServiceProvider provider = services.BuildServiceProvider();
+        ICloudFileService first = provider.GetRequiredService<ICloudFileService>();
+        ICloudFileService second = provider.GetRequiredService<ICloudFileService>();
+
+        Assert.AreNotSame(first, second);
+    }
+
+    private sealed class TrackingCloudFileService : FakeCloudFileService
+    {
     }
 }
