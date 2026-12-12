@@ -77,18 +77,18 @@ public class Client : ICloudFileService
     {
         using var activity = _activitySource.StartActivity(nameof(GetFileMetadataAsync));
 
-        if (string.IsNullOrWhiteSpace(bucketName)) throw new ArgumentException("Bucket name cannot be null or whitespace.", nameof(bucketName));
-        if (string.IsNullOrWhiteSpace(fileName)) throw new ArgumentException("File name cannot be null or whitespace.", nameof(fileName));
+        ArgumentException.ThrowIfNullOrWhiteSpace(bucketName);
+        string normalizedFileName = PathNormalizer.NormalizeObjectKey(fileName);
 
         try
         {
             var containerClient = await GetContainerClientAsync(bucketName, createIfMissing: false, cancellationToken);
-            var blobClient = containerClient.GetBlobClient(fileName);
+            var blobClient = containerClient.GetBlobClient(normalizedFileName);
             var properties = await blobClient.GetPropertiesAsync(cancellationToken: cancellationToken);
 
             return new CloudFileMetadata(
                 bucketName,
-                fileName,
+                normalizedFileName,
                 (ulong?)properties.Value.ContentLength,
                 properties.Value.LastModified.UtcDateTime,
                 properties.Value.ContentType,
@@ -99,7 +99,7 @@ public class Client : ICloudFileService
         {
              _filesFailed.Add(1);
              _logger.LogInformation(LogEvents.MetadataNotFound, "Azure cloud-storage object was not found");
-             throw new FileNotFoundException($"Not Found - {fileName} in container {bucketName}", fileName, ex);
+             throw new FileNotFoundException($"Not Found - {normalizedFileName} in container {bucketName}", normalizedFileName, ex);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -119,7 +119,7 @@ public class Client : ICloudFileService
 
         ArgumentException.ThrowIfNullOrWhiteSpace(bucketName);
         ArgumentException.ThrowIfNullOrWhiteSpace(sourcePath);
-        ArgumentException.ThrowIfNullOrWhiteSpace(targetPath);
+        _ = PathNormalizer.NormalizeObjectKey(targetPath);
         cancellationToken.ThrowIfCancellationRequested();
 
         string contentType = "application/octet-stream";
@@ -141,11 +141,9 @@ public class Client : ICloudFileService
         using var activity = _activitySource.StartActivity(nameof(UploadStreamAsync));
 
         ArgumentException.ThrowIfNullOrWhiteSpace(bucketName);
-        ArgumentException.ThrowIfNullOrWhiteSpace(targetPath);
+        string destinationFileName = PathNormalizer.NormalizeObjectKey(targetPath);
         ArgumentNullException.ThrowIfNull(sourceStream);
         ArgumentException.ThrowIfNullOrWhiteSpace(contentType);
-
-        string destinationFileName = PathNormalizer.ToCloudPath(targetPath);
 
         try
         {
@@ -194,14 +192,14 @@ public class Client : ICloudFileService
     {
         using var activity = _activitySource.StartActivity(nameof(DownloadFileAsync));
 
-        if (string.IsNullOrWhiteSpace(bucketName)) throw new ArgumentException("Bucket name cannot be null or whitespace.", nameof(bucketName));
-        if (string.IsNullOrWhiteSpace(fileName)) throw new ArgumentException("File name cannot be null or whitespace.", nameof(fileName));
+        ArgumentException.ThrowIfNullOrWhiteSpace(bucketName);
+        string normalizedFileName = PathNormalizer.NormalizeObjectKey(fileName);
         ArgumentNullException.ThrowIfNull(targetStream);
 
         try
         {
             var containerClient = await GetContainerClientAsync(bucketName, createIfMissing: false, cancellationToken);
-            var blobClient = containerClient.GetBlobClient(fileName);
+            var blobClient = containerClient.GetBlobClient(normalizedFileName);
             await blobClient.DownloadToAsync(targetStream, cancellationToken);
 
             if (targetStream.CanSeek)
@@ -228,13 +226,13 @@ public class Client : ICloudFileService
     {
         using var activity = _activitySource.StartActivity(nameof(DeleteFileAsync));
 
-        if (string.IsNullOrWhiteSpace(bucketName)) throw new ArgumentException("Bucket name cannot be null or whitespace.", nameof(bucketName));
-        if (string.IsNullOrWhiteSpace(fileName)) throw new ArgumentException("File name cannot be null or whitespace.", nameof(fileName));
+        ArgumentException.ThrowIfNullOrWhiteSpace(bucketName);
+        string normalizedFileName = PathNormalizer.NormalizeObjectKey(fileName);
 
         try
         {
             var containerClient = await GetContainerClientAsync(bucketName, createIfMissing: false, cancellationToken);
-            var blobClient = containerClient.GetBlobClient(fileName);
+            var blobClient = containerClient.GetBlobClient(normalizedFileName);
             await blobClient.DeleteIfExistsAsync(cancellationToken: cancellationToken);
             _filesDeleted.Add(1);
         }
@@ -261,23 +259,23 @@ public class Client : ICloudFileService
     {
         using var activity = _activitySource.StartActivity(nameof(CopyFileAsync));
 
-        if (string.IsNullOrWhiteSpace(sourceBucketName)) throw new ArgumentException("Source bucket name cannot be null or whitespace.", nameof(sourceBucketName));
-        if (string.IsNullOrWhiteSpace(sourceFileName)) throw new ArgumentException("Source file name cannot be null or whitespace.", nameof(sourceFileName));
-        if (string.IsNullOrWhiteSpace(destinationBucketName)) throw new ArgumentException("Destination bucket name cannot be null or whitespace.", nameof(destinationBucketName));
-        if (string.IsNullOrWhiteSpace(destinationFileName)) throw new ArgumentException("Destination file name cannot be null or whitespace.", nameof(destinationFileName));
+        ArgumentException.ThrowIfNullOrWhiteSpace(sourceBucketName);
+        string normalizedSourceFileName = PathNormalizer.NormalizeObjectKey(sourceFileName);
+        ArgumentException.ThrowIfNullOrWhiteSpace(destinationBucketName);
+        string normalizedDestinationFileName = PathNormalizer.NormalizeObjectKey(destinationFileName);
 
         try
         {
              var sourceContainer = await GetContainerClientAsync(sourceBucketName, createIfMissing: false, cancellationToken);
-             var sourceBlob = sourceContainer.GetBlobClient(sourceFileName);
+             var sourceBlob = sourceContainer.GetBlobClient(normalizedSourceFileName);
 
              if (!await sourceBlob.ExistsAsync(cancellationToken))
              {
-                  throw new FileNotFoundException($"Source file {sourceFileName} in bucket {sourceBucketName} not found.");
+                  throw new FileNotFoundException($"Source file {normalizedSourceFileName} in bucket {sourceBucketName} not found.");
              }
 
              var destinationContainer = await GetContainerClientAsync(destinationBucketName, createIfMissing: true, cancellationToken);
-             var destinationBlob = destinationContainer.GetBlobClient(destinationFileName);
+             var destinationBlob = destinationContainer.GetBlobClient(normalizedDestinationFileName);
 
              var sourceUri = GetBlobSasUri(sourceBlob, BlobSasPermissions.Read, 60);
 
@@ -300,13 +298,14 @@ public class Client : ICloudFileService
     {
         using var activity = _activitySource.StartActivity(nameof(GetFileListAsync));
 
-        if (string.IsNullOrWhiteSpace(bucketName)) throw new ArgumentException("Bucket name cannot be null or whitespace.", nameof(bucketName));
+        ArgumentException.ThrowIfNullOrWhiteSpace(bucketName);
+        string? normalizedPrefix = PathNormalizer.NormalizePrefix(prefix);
         BlobContainerClient containerClient;
         AsyncPageable<BlobItem> blobs;
         try
         {
              containerClient = await GetContainerClientAsync(bucketName, createIfMissing: false, cancellationToken);
-             blobs = containerClient.GetBlobsAsync(BlobTraits.None, BlobStates.None, prefix: prefix, cancellationToken: cancellationToken);
+             blobs = containerClient.GetBlobsAsync(BlobTraits.None, BlobStates.None, prefix: normalizedPrefix, cancellationToken: cancellationToken);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -376,12 +375,12 @@ public class Client : ICloudFileService
 
     public string GetSignedUploadUrl(string bucketName, string filename, string contentType, int expirationMinutes = 60)
     {
-        if (string.IsNullOrWhiteSpace(bucketName)) throw new ArgumentException("Bucket name cannot be null or whitespace.", nameof(bucketName));
-        if (string.IsNullOrWhiteSpace(filename)) throw new ArgumentException("File name cannot be null or whitespace.", nameof(filename));
+        ArgumentException.ThrowIfNullOrWhiteSpace(bucketName);
+        string normalizedFileName = PathNormalizer.NormalizeObjectKey(filename);
         if (string.IsNullOrWhiteSpace(contentType)) throw new ArgumentException("Content type cannot be null or whitespace.", nameof(contentType));
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(expirationMinutes);
         var containerClient = _serviceClient.GetBlobContainerClient(bucketName);
-        var blobClient = containerClient.GetBlobClient(filename);
+        var blobClient = containerClient.GetBlobClient(normalizedFileName);
         return GetBlobSasUri(blobClient, BlobSasPermissions.Write, expirationMinutes);
     }
 

@@ -1,12 +1,16 @@
 using System.Collections.Generic;
+using System.Diagnostics.Metrics;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using Ruya.Diagnostics.DistributedTracing;
 using Ruya.Services.CloudStorage.Abstractions;
 using Ruya.Services.CloudStorage.Amazon;
+using Ruya.Services.CloudStorage.Tests.Common;
 using AzureSetting = Ruya.Services.CloudStorage.Azure.Setting;
 using GoogleSettings = Ruya.Services.CloudStorage.Google.StorageServiceSettings;
+using LocalSettings = Ruya.Services.CloudStorage.Local.StorageServiceSettings;
 
 namespace Ruya.Services.CloudStorage.UnitTests;
 
@@ -125,5 +129,145 @@ public sealed class CloudStorageRegistrationTests
         GoogleSettings settings = provider.GetRequiredService<IOptions<GoogleSettings>>().Value;
         StringAssert.Contains(settings.Credential, "service_account");
         StringAssert.Contains(settings.Credential, "local-test");
+    }
+
+    [TestMethod]
+    public void AddAzureStorageService_RegistersDefaultUnkeyedClient()
+    {
+        IConfiguration configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["CloudStorage:Azure:ConnectionStringKey"] = "BlobStorage",
+                ["ConnectionStrings:BlobStorage"] = "UseDevelopmentStorage=true"
+            })
+            .Build();
+        var services = new ServiceCollection();
+        services.AddSingleton(configuration);
+        services.AddLogging();
+        services.AddAzureStorageService();
+        using ServiceProvider provider = services.BuildServiceProvider();
+
+        ICloudFileService unkeyed = provider.GetRequiredService<ICloudFileService>();
+        ICloudFileService keyed = provider.GetRequiredKeyedService<ICloudFileService>(AzureSetting.ProviderName);
+
+        Assert.AreSame(keyed, unkeyed);
+        Assert.IsInstanceOfType<Ruya.Services.CloudStorage.Azure.Client>(unkeyed);
+        string sasUrl = unkeyed.GetSignedUploadUrl("passports-container", @"Passports\42.jpeg", "image/jpeg");
+        StringAssert.Contains(sasUrl, "/passports-container/Passports/42.jpeg");
+    }
+
+    [TestMethod]
+    public void AddAzureStorageService_WithExplicitConfiguration_RegistersDefaultUnkeyedClient()
+    {
+        IConfiguration configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["CloudStorage:Azure:ConnectionStringKey"] = "BlobStorage",
+                ["ConnectionStrings:BlobStorage"] = "UseDevelopmentStorage=true"
+            })
+            .Build();
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddAzureStorageService(configuration);
+        using ServiceProvider provider = services.BuildServiceProvider();
+
+        ICloudFileService unkeyed = provider.GetRequiredService<ICloudFileService>();
+        ICloudFileService keyed = provider.GetRequiredKeyedService<ICloudFileService>(AzureSetting.ProviderName);
+
+        Assert.AreSame(keyed, unkeyed);
+        string sasUrl = unkeyed.GetSignedUploadUrl("docs", @"Docs\1.pdf", "application/pdf");
+        StringAssert.Contains(sasUrl, "/docs/Docs/1.pdf");
+    }
+
+    [TestMethod]
+    public void AddAmazonAndLocalStorageService_RegisterDefaultUnkeyedClient()
+    {
+        IConfiguration amazonConfiguration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["CloudStorage:Amazon:Region"] = "us-east-1"
+            })
+            .Build();
+        var amazonServices = new ServiceCollection();
+        amazonServices.AddSingleton(amazonConfiguration);
+        amazonServices.AddLogging();
+        amazonServices.AddAmazonStorageService();
+        using ServiceProvider amazonProvider = amazonServices.BuildServiceProvider();
+
+        Assert.AreSame(
+            amazonProvider.GetRequiredKeyedService<ICloudFileService>(Setting.ProviderName),
+            amazonProvider.GetRequiredService<ICloudFileService>());
+
+        IConfiguration localConfiguration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["CloudStorage:Local:Path"] = "storage-root"
+            })
+            .Build();
+        var localServices = new ServiceCollection();
+        localServices.AddSingleton(localConfiguration);
+        localServices.AddLogging();
+        localServices.AddSingleton<IMeterFactory, StubMeterFactory>();
+        localServices.AddSingleton<IDistributedTracing, StubDistributedTracing>();
+        localServices.AddLocalStorageService();
+        using ServiceProvider localProvider = localServices.BuildServiceProvider();
+
+        Assert.AreSame(
+            localProvider.GetRequiredKeyedService<ICloudFileService>(LocalSettings.ProviderName),
+            localProvider.GetRequiredService<ICloudFileService>());
+    }
+
+    [TestMethod]
+    public void MultiProviderRegistration_FirstProviderWinsUnlessOverriddenWithAddDefaultCloudStorage()
+    {
+        IConfiguration configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["CloudStorage:Azure:ConnectionStringKey"] = "BlobStorage",
+                ["ConnectionStrings:BlobStorage"] = "UseDevelopmentStorage=true",
+                ["CloudStorage:Local:Path"] = "storage-root"
+            })
+            .Build();
+
+        var services = new ServiceCollection();
+        services.AddSingleton(configuration);
+        services.AddLogging();
+        services.AddSingleton<IMeterFactory, StubMeterFactory>();
+        services.AddSingleton<IDistributedTracing, StubDistributedTracing>();
+        services.AddAzureStorageService();
+        services.AddLocalStorageService();
+
+        using ServiceProvider firstWinsProvider = services.BuildServiceProvider();
+        Assert.IsInstanceOfType<Ruya.Services.CloudStorage.Azure.Client>(
+            firstWinsProvider.GetRequiredService<ICloudFileService>());
+
+        services.AddDefaultCloudStorage(LocalSettings.ProviderName);
+        using ServiceProvider overriddenProvider = services.BuildServiceProvider();
+        Assert.IsInstanceOfType<Ruya.Services.CloudStorage.Local.Client>(
+            overriddenProvider.GetRequiredService<ICloudFileService>());
+    }
+
+    [TestMethod]
+    public void AddAzureStorageService_WhenCustomDefaultServiceAlreadyRegistered_PreservesCustomService()
+    {
+        IConfiguration configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["CloudStorage:Azure:ConnectionStringKey"] = "BlobStorage",
+                ["ConnectionStrings:BlobStorage"] = "UseDevelopmentStorage=true"
+            })
+            .Build();
+
+        var customService = new FakeCloudFileService();
+        var services = new ServiceCollection();
+        services.AddSingleton(configuration);
+        services.AddLogging();
+        services.AddSingleton<ICloudFileService>(customService);
+        services.AddAzureStorageService();
+
+        using ServiceProvider provider = services.BuildServiceProvider();
+        Assert.AreSame(customService, provider.GetRequiredService<ICloudFileService>());
+        Assert.IsInstanceOfType<Ruya.Services.CloudStorage.Azure.Client>(
+            provider.GetRequiredKeyedService<ICloudFileService>(AzureSetting.ProviderName));
     }
 }

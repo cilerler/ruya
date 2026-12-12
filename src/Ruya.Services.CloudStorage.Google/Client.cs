@@ -190,12 +190,12 @@ public class Client : ICloudFileService, IDisposable
     {
         using var activity = _tracer.StartActivity(nameof(GetFileMetadataAsync));
 
-         if (string.IsNullOrWhiteSpace(bucketName)) throw new ArgumentException("Bucket name cannot be null or whitespace.", nameof(bucketName));
-         if (string.IsNullOrWhiteSpace(fileName)) throw new ArgumentException("File name cannot be null or whitespace.", nameof(fileName));
+        ArgumentException.ThrowIfNullOrWhiteSpace(bucketName);
+        string normalizedFileName = PathNormalizer.NormalizeObjectKey(fileName);
 
         try
         {
-            Object file = await _storageClient.GetObjectAsync(bucketName, fileName, cancellationToken: cancellationToken);
+            Object file = await _storageClient.GetObjectAsync(bucketName, normalizedFileName, cancellationToken: cancellationToken);
 
             var output = new CloudFileMetadata(
                 file.Bucket,
@@ -217,7 +217,7 @@ public class Client : ICloudFileService, IDisposable
             {
                 _filesFailed.Add(1);
                 _logger.LogInformation(LogEvents.MetadataNotFound, "Google cloud-storage object was not found");
-                throw new FileNotFoundException($"Not Found - {fileName} in bucket {bucketName}", fileName, gex);
+                throw new FileNotFoundException($"Not Found - {normalizedFileName} in bucket {bucketName}", normalizedFileName, gex);
             }
 
             _filesFailed.Add(1);
@@ -238,7 +238,7 @@ public class Client : ICloudFileService, IDisposable
 
         ArgumentException.ThrowIfNullOrWhiteSpace(bucketName);
         ArgumentException.ThrowIfNullOrWhiteSpace(sourcePath);
-        ArgumentException.ThrowIfNullOrWhiteSpace(targetPath);
+        _ = PathNormalizer.NormalizeObjectKey(targetPath);
         cancellationToken.ThrowIfCancellationRequested();
 
         string contentType = "application/octet-stream";
@@ -260,11 +260,9 @@ public class Client : ICloudFileService, IDisposable
         using var activity = _tracer.StartActivity(nameof(UploadStreamAsync));
 
         ArgumentException.ThrowIfNullOrWhiteSpace(bucketName);
-        ArgumentException.ThrowIfNullOrWhiteSpace(targetPath);
+        string destinationFileName = PathNormalizer.NormalizeObjectKey(targetPath);
         ArgumentNullException.ThrowIfNull(sourceStream);
         ArgumentException.ThrowIfNullOrWhiteSpace(contentType);
-
-        string destinationFileName = PathNormalizer.ToCloudPath(targetPath);
 
         try
         {
@@ -310,12 +308,12 @@ public class Client : ICloudFileService, IDisposable
         using var activity = _tracer.StartActivity(nameof(DownloadFileAsync));
 
         ArgumentException.ThrowIfNullOrWhiteSpace(bucketName);
-        ArgumentException.ThrowIfNullOrWhiteSpace(fileName);
+        string normalizedFileName = PathNormalizer.NormalizeObjectKey(fileName);
         ArgumentNullException.ThrowIfNull(targetStream);
 
         try
         {
-            await _storageClient.DownloadObjectAsync(bucketName, fileName, targetStream, cancellationToken: cancellationToken);
+            await _storageClient.DownloadObjectAsync(bucketName, normalizedFileName, targetStream, cancellationToken: cancellationToken);
 
             if (targetStream.CanSeek)
             {
@@ -347,11 +345,11 @@ public class Client : ICloudFileService, IDisposable
         using var activity = _tracer.StartActivity(nameof(DeleteFileAsync));
 
         ArgumentException.ThrowIfNullOrWhiteSpace(bucketName);
-        ArgumentException.ThrowIfNullOrWhiteSpace(fileName);
+        string normalizedFileName = PathNormalizer.NormalizeObjectKey(fileName);
 
         try
         {
-            await _storageClient.DeleteObjectAsync(bucketName, fileName, cancellationToken: cancellationToken);
+            await _storageClient.DeleteObjectAsync(bucketName, normalizedFileName, cancellationToken: cancellationToken);
             _filesDeleted.Add(1);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -383,13 +381,13 @@ public class Client : ICloudFileService, IDisposable
         using var activity = _tracer.StartActivity(nameof(CopyFileAsync));
 
         ArgumentException.ThrowIfNullOrWhiteSpace(sourceBucketName);
-        ArgumentException.ThrowIfNullOrWhiteSpace(sourceFileName);
+        string normalizedSourceFileName = PathNormalizer.NormalizeObjectKey(sourceFileName);
         ArgumentException.ThrowIfNullOrWhiteSpace(destinationBucketName);
-        ArgumentException.ThrowIfNullOrWhiteSpace(destinationFileName);
+        string normalizedDestinationFileName = PathNormalizer.NormalizeObjectKey(destinationFileName);
 
         try
         {
-            await _storageClient.CopyObjectAsync(sourceBucketName, sourceFileName, destinationBucketName, destinationFileName, cancellationToken: cancellationToken);
+            await _storageClient.CopyObjectAsync(sourceBucketName, normalizedSourceFileName, destinationBucketName, normalizedDestinationFileName, cancellationToken: cancellationToken);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -414,12 +412,13 @@ public class Client : ICloudFileService, IDisposable
         using var activity = _tracer.StartActivity(nameof(GetFileListAsync));
 
         ArgumentException.ThrowIfNullOrWhiteSpace(bucketName);
+        string? normalizedPrefix = PathNormalizer.NormalizePrefix(prefix);
 
 
         IAsyncEnumerable<Object> fileList;
         try
         {
-             fileList = _storageClient.ListObjectsAsync(bucketName, prefix);
+             fileList = _storageClient.ListObjectsAsync(bucketName, normalizedPrefix);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -489,13 +488,12 @@ public class Client : ICloudFileService, IDisposable
     public string GetSignedUploadUrl(string bucketName, string filename, string contentType, int expirationMinutes = 60)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(bucketName);
-        ArgumentException.ThrowIfNullOrWhiteSpace(filename);
+        string normalizedFileName = PathNormalizer.NormalizeObjectKey(filename);
         ArgumentException.ThrowIfNullOrWhiteSpace(contentType);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(expirationMinutes);
 
         var contentHeaders = new Dictionary<string, IEnumerable<string>> { { "Content-Type", new[] { contentType } } };
 
-        string normalizedFileName = filename;
         UrlSigner.RequestTemplate template = UrlSigner.RequestTemplate
             .FromBucket(bucketName)
             .WithObjectName(normalizedFileName)

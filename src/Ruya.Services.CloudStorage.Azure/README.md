@@ -29,14 +29,16 @@ Configure `appsettings.json`:
 
 ## Usage
 
+Single-provider applications can inject `ICloudFileService` directly (or use `ICloudStorageFactory` when multiple providers are registered):
+
 ```csharp
 public class DocumentService
 {
     private readonly ICloudFileService _storage;
 
-    public DocumentService(ICloudStorageFactory factory)
+    public DocumentService(ICloudFileService storage)
     {
-        _storage = factory.GetService("Azure");
+        _storage = storage;
     }
 
     public async Task UploadDocumentAsync(string filename, Stream content, CancellationToken cancellationToken)
@@ -47,4 +49,4 @@ public class DocumentService
 }
 ```
 
-Only an upload `targetPath` is normalized to `/`. Metadata/download/delete `fileName`, list `prefix`, copy source and destination names, and signed-URL `filename` values are exact blob names. Because `\` can be a literal blob-name character, reuse the canonical `CloudFileMetadata.Name` returned by an upload instead of normalizing later key inputs.
+All object-key and prefix inputs (`targetPath` on uploads, `fileName` on metadata/download/delete, list `prefix`, copy source and destination names, and signed-URL `filename`) are normalized to `/` via `PathNormalizer.ToCloudPath`, so paths using `\` and `/` resolve consistently.

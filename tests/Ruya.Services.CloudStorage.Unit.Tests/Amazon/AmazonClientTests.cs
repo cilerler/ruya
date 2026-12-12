@@ -541,6 +541,108 @@ public class AmazonClientTests
 
     #endregion
 
+    #region Path Normalization Tests
+
+    [TestMethod]
+    public async Task GetFileMetadataAsync_NormalizesPathSeparators()
+    {
+        GetObjectMetadataRequest? capturedRequest = null;
+        _mockS3Client
+            .Setup(x => x.GetObjectMetadataAsync(It.IsAny<GetObjectMetadataRequest>(), It.IsAny<CancellationToken>()))
+            .Callback<GetObjectMetadataRequest, CancellationToken>((req, _) => capturedRequest = req)
+            .ReturnsAsync(new GetObjectMetadataResponse { ContentLength = 10 });
+        _mockS3Client
+            .Setup(x => x.GetPreSignedURL(It.IsAny<GetPreSignedUrlRequest>()))
+            .Returns("https://signed.url");
+
+        CloudFileMetadata metadata = await _client.GetFileMetadataAsync("bucket", @"Passports\42.jpeg");
+
+        Assert.IsNotNull(capturedRequest);
+        Assert.AreEqual("Passports/42.jpeg", capturedRequest.Key);
+        Assert.AreEqual("Passports/42.jpeg", metadata.Name);
+    }
+
+    [TestMethod]
+    public async Task DownloadFileAsync_NormalizesPathSeparators()
+    {
+        GetObjectRequest? capturedRequest = null;
+        _mockS3Client
+            .Setup(x => x.GetObjectAsync(It.IsAny<GetObjectRequest>(), It.IsAny<CancellationToken>()))
+            .Callback<GetObjectRequest, CancellationToken>((req, _) => capturedRequest = req)
+            .ReturnsAsync(new GetObjectResponse { ResponseStream = new MemoryStream(new byte[4]) });
+
+        using var target = new MemoryStream();
+        await _client.DownloadFileAsync("bucket", @"Passports\42.jpeg", target);
+
+        Assert.IsNotNull(capturedRequest);
+        Assert.AreEqual("Passports/42.jpeg", capturedRequest.Key);
+    }
+
+    [TestMethod]
+    public async Task DeleteFileAsync_NormalizesPathSeparators()
+    {
+        DeleteObjectRequest? capturedRequest = null;
+        _mockS3Client
+            .Setup(x => x.DeleteObjectAsync(It.IsAny<DeleteObjectRequest>(), It.IsAny<CancellationToken>()))
+            .Callback<DeleteObjectRequest, CancellationToken>((req, _) => capturedRequest = req)
+            .ReturnsAsync(new DeleteObjectResponse());
+
+        await _client.DeleteFileAsync("bucket", @"Passports\42.jpeg");
+
+        Assert.IsNotNull(capturedRequest);
+        Assert.AreEqual("Passports/42.jpeg", capturedRequest.Key);
+    }
+
+    [TestMethod]
+    public async Task CopyFileAsync_NormalizesSourceAndDestinationPathSeparators()
+    {
+        CopyObjectRequest? capturedRequest = null;
+        _mockS3Client
+            .Setup(x => x.CopyObjectAsync(It.IsAny<CopyObjectRequest>(), It.IsAny<CancellationToken>()))
+            .Callback<CopyObjectRequest, CancellationToken>((req, _) => capturedRequest = req)
+            .ReturnsAsync(new CopyObjectResponse());
+
+        await _client.CopyFileAsync("source-bucket", @"Passports\42.jpeg", "dest-bucket", @"Archive\42.jpeg");
+
+        Assert.IsNotNull(capturedRequest);
+        Assert.AreEqual("Passports/42.jpeg", capturedRequest.SourceKey);
+        Assert.AreEqual("Archive/42.jpeg", capturedRequest.DestinationKey);
+    }
+
+    [TestMethod]
+    public async Task GetFileListAsync_NormalizesPrefixSeparators()
+    {
+        ListObjectsV2Request? capturedRequest = null;
+        _mockS3Client
+            .Setup(x => x.ListObjectsV2Async(It.IsAny<ListObjectsV2Request>(), It.IsAny<CancellationToken>()))
+            .Callback<ListObjectsV2Request, CancellationToken>((req, _) => capturedRequest = req)
+            .ReturnsAsync(new ListObjectsV2Response { S3Objects = new List<S3Object>(), IsTruncated = false });
+
+        await foreach (var _ in _client.GetFileListAsync("bucket", @"Passports\"))
+        {
+        }
+
+        Assert.IsNotNull(capturedRequest);
+        Assert.AreEqual("Passports/", capturedRequest.Prefix);
+    }
+
+    [TestMethod]
+    public void GetSignedUploadUrl_NormalizesPathSeparators()
+    {
+        GetPreSignedUrlRequest? capturedRequest = null;
+        _mockS3Client
+            .Setup(x => x.GetPreSignedURL(It.IsAny<GetPreSignedUrlRequest>()))
+            .Callback<GetPreSignedUrlRequest>(req => capturedRequest = req)
+            .Returns("https://signed.url");
+
+        _ = _client.GetSignedUploadUrl("bucket", @"Passports\42.jpeg", "image/jpeg");
+
+        Assert.IsNotNull(capturedRequest);
+        Assert.AreEqual("Passports/42.jpeg", capturedRequest.Key);
+    }
+
+    #endregion
+
     /// <summary>
     /// A non-seekable stream wrapper for testing.
     /// </summary>

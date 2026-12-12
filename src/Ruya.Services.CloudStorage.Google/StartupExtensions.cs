@@ -5,6 +5,7 @@ using System.Text.Json;
 
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 
 using Ruya.Services.CloudStorage.Abstractions;
@@ -43,6 +44,8 @@ public static partial class StartupExtensions
 		});
 
 		serviceCollection.AddKeyedSingleton<ICloudFileService, Client>(StorageServiceSettings.ProviderName);
+		serviceCollection.TryAddSingleton<ICloudFileService>(
+			static serviceProvider => serviceProvider.GetRequiredKeyedService<ICloudFileService>(StorageServiceSettings.ProviderName));
 		serviceCollection.AddCloudStorageFactory();
 		return serviceCollection;
 	}

@@ -28,14 +28,16 @@ The DI-created client owns and disposes the `IAmazonS3` client it creates. The p
 
 ## Usage
 
+Single-provider applications can inject `ICloudFileService` directly (or use `ICloudStorageFactory` when multiple providers are registered):
+
 ```csharp
 public class ImageService
 {
     private readonly ICloudFileService _storage;
 
-    public ImageService(ICloudStorageFactory factory)
+    public ImageService(ICloudFileService storage)
     {
-        _storage = factory.GetService("Amazon");
+        _storage = storage;
     }
 
     public async Task SaveImageAsync(string key, Stream imageStream, CancellationToken cancellationToken)
@@ -46,4 +48,4 @@ public class ImageService
 }
 ```
 
-Only an upload `targetPath` is normalized to `/`. Metadata/download/delete `fileName`, list `prefix`, copy source and destination names, and signed-URL `filename` values are exact S3 object keys. Because `\` can be a literal S3 key character, reuse the canonical `CloudFileMetadata.Name` returned by an upload instead of normalizing later key inputs.
+All object-key and prefix inputs (`targetPath` on uploads, `fileName` on metadata/download/delete, list `prefix`, copy source and destination names, and signed-URL `filename`) are normalized to `/` via `PathNormalizer.ToCloudPath`, so paths using `\` and `/` resolve consistently.

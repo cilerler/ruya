@@ -110,32 +110,32 @@ public class Client : ICloudFileService, IDisposable
     {
         using var activity = _activitySource.StartActivity(nameof(GetFileMetadataAsync));
 
-        if (string.IsNullOrWhiteSpace(bucketName)) throw new ArgumentException("Bucket name cannot be null or whitespace.", nameof(bucketName));
-        if (string.IsNullOrWhiteSpace(fileName)) throw new ArgumentException("File name cannot be null or whitespace.", nameof(fileName));
+        ArgumentException.ThrowIfNullOrWhiteSpace(bucketName);
+        string normalizedFileName = PathNormalizer.NormalizeObjectKey(fileName);
 
         try
         {
             var request = new GetObjectMetadataRequest
             {
                 BucketName = bucketName,
-                Key = fileName
+                Key = normalizedFileName
             };
             var response = await _s3Client.GetObjectMetadataAsync(request, cancellationToken);
 
             return new CloudFileMetadata(
                 bucketName,
-                fileName,
+                normalizedFileName,
                 (ulong)response.ContentLength,
                 response.LastModified.GetValueOrDefault().ToUniversalTime(),
                 response.Headers.ContentType,
-                GetPreSignedUrl(bucketName, fileName, 60)
+                GetPreSignedUrl(bucketName, normalizedFileName, 60)
             );
         }
         catch (AmazonS3Exception ex) when (ex.StatusCode == HttpStatusCode.NotFound)
         {
             _filesFailed.Add(1);
             _logger.LogInformation(LogEvents.MetadataNotFound, "Amazon cloud-storage object was not found");
-            throw new FileNotFoundException($"Not Found - {fileName} in bucket {bucketName}", fileName, ex);
+            throw new FileNotFoundException($"Not Found - {normalizedFileName} in bucket {bucketName}", normalizedFileName, ex);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -155,7 +155,7 @@ public class Client : ICloudFileService, IDisposable
 
         ArgumentException.ThrowIfNullOrWhiteSpace(bucketName);
         ArgumentException.ThrowIfNullOrWhiteSpace(sourcePath);
-        ArgumentException.ThrowIfNullOrWhiteSpace(targetPath);
+        _ = PathNormalizer.NormalizeObjectKey(targetPath);
         cancellationToken.ThrowIfCancellationRequested();
 
         string contentType = "application/octet-stream";
@@ -177,11 +177,9 @@ public class Client : ICloudFileService, IDisposable
         using var activity = _activitySource.StartActivity(nameof(UploadStreamAsync));
 
         ArgumentException.ThrowIfNullOrWhiteSpace(bucketName);
-        ArgumentException.ThrowIfNullOrWhiteSpace(targetPath);
+        string destinationFileName = PathNormalizer.NormalizeObjectKey(targetPath);
         ArgumentNullException.ThrowIfNull(sourceStream);
         ArgumentException.ThrowIfNullOrWhiteSpace(contentType);
-
-        string destinationFileName = PathNormalizer.ToCloudPath(targetPath);
 
         try
         {
@@ -222,8 +220,8 @@ public class Client : ICloudFileService, IDisposable
     {
         using var activity = _activitySource.StartActivity(nameof(DownloadFileAsync));
 
-        if (string.IsNullOrWhiteSpace(bucketName)) throw new ArgumentException("Bucket name cannot be null or whitespace.", nameof(bucketName));
-        if (string.IsNullOrWhiteSpace(fileName)) throw new ArgumentException("File name cannot be null or whitespace.", nameof(fileName));
+        ArgumentException.ThrowIfNullOrWhiteSpace(bucketName);
+        string normalizedFileName = PathNormalizer.NormalizeObjectKey(fileName);
         ArgumentNullException.ThrowIfNull(targetStream);
 
         try
@@ -231,7 +229,7 @@ public class Client : ICloudFileService, IDisposable
             var request = new GetObjectRequest
             {
                 BucketName = bucketName,
-                Key = fileName
+                Key = normalizedFileName
             };
             using var response = await _s3Client.GetObjectAsync(request, cancellationToken);
             await response.ResponseStream.CopyToAsync(targetStream, cancellationToken);
@@ -260,15 +258,15 @@ public class Client : ICloudFileService, IDisposable
     {
         using var activity = _activitySource.StartActivity(nameof(DeleteFileAsync));
 
-        if (string.IsNullOrWhiteSpace(bucketName)) throw new ArgumentException("Bucket name cannot be null or whitespace.", nameof(bucketName));
-        if (string.IsNullOrWhiteSpace(fileName)) throw new ArgumentException("File name cannot be null or whitespace.", nameof(fileName));
+        ArgumentException.ThrowIfNullOrWhiteSpace(bucketName);
+        string normalizedFileName = PathNormalizer.NormalizeObjectKey(fileName);
 
         try
         {
             var request = new DeleteObjectRequest
             {
                 BucketName = bucketName,
-                Key = fileName
+                Key = normalizedFileName
             };
             await _s3Client.DeleteObjectAsync(request, cancellationToken);
             _filesDeleted.Add(1);
@@ -289,19 +287,19 @@ public class Client : ICloudFileService, IDisposable
     {
         using var activity = _activitySource.StartActivity(nameof(CopyFileAsync));
 
-        if (string.IsNullOrWhiteSpace(sourceBucketName)) throw new ArgumentException("Source bucket name cannot be null or whitespace.", nameof(sourceBucketName));
-        if (string.IsNullOrWhiteSpace(sourceFileName)) throw new ArgumentException("Source file name cannot be null or whitespace.", nameof(sourceFileName));
-        if (string.IsNullOrWhiteSpace(destinationBucketName)) throw new ArgumentException("Destination bucket name cannot be null or whitespace.", nameof(destinationBucketName));
-        if (string.IsNullOrWhiteSpace(destinationFileName)) throw new ArgumentException("Destination file name cannot be null or whitespace.", nameof(destinationFileName));
+        ArgumentException.ThrowIfNullOrWhiteSpace(sourceBucketName);
+        string normalizedSourceFileName = PathNormalizer.NormalizeObjectKey(sourceFileName);
+        ArgumentException.ThrowIfNullOrWhiteSpace(destinationBucketName);
+        string normalizedDestinationFileName = PathNormalizer.NormalizeObjectKey(destinationFileName);
 
         try
         {
             var request = new CopyObjectRequest
             {
                 SourceBucket = sourceBucketName,
-                SourceKey = sourceFileName,
+                SourceKey = normalizedSourceFileName,
                 DestinationBucket = destinationBucketName,
-                DestinationKey = destinationFileName
+                DestinationKey = normalizedDestinationFileName
             };
             await _s3Client.CopyObjectAsync(request, cancellationToken);
         }
@@ -321,12 +319,13 @@ public class Client : ICloudFileService, IDisposable
     {
         using var activity = _activitySource.StartActivity(nameof(GetFileListAsync));
 
-        if (string.IsNullOrWhiteSpace(bucketName)) throw new ArgumentException("Bucket name cannot be null or whitespace.", nameof(bucketName));
+        ArgumentException.ThrowIfNullOrWhiteSpace(bucketName);
+        string? normalizedPrefix = PathNormalizer.NormalizePrefix(prefix);
 
         var request = new ListObjectsV2Request
         {
             BucketName = bucketName,
-            Prefix = prefix
+            Prefix = normalizedPrefix
         };
 
         ListObjectsV2Response response;
@@ -366,14 +365,14 @@ public class Client : ICloudFileService, IDisposable
 
     public string GetSignedUploadUrl(string bucketName, string filename, string contentType, int expirationMinutes = 60)
     {
-        if (string.IsNullOrWhiteSpace(bucketName)) throw new ArgumentException("Bucket name cannot be null or whitespace.", nameof(bucketName));
-        if (string.IsNullOrWhiteSpace(filename)) throw new ArgumentException("File name cannot be null or whitespace.", nameof(filename));
+        ArgumentException.ThrowIfNullOrWhiteSpace(bucketName);
+        string normalizedFileName = PathNormalizer.NormalizeObjectKey(filename);
         if (string.IsNullOrWhiteSpace(contentType)) throw new ArgumentException("Content type cannot be null or whitespace.", nameof(contentType));
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(expirationMinutes);
         var request = new GetPreSignedUrlRequest
         {
             BucketName = bucketName,
-            Key = filename,
+            Key = normalizedFileName,
             Verb = HttpVerb.PUT,
             Expires = DateTime.UtcNow.AddMinutes(expirationMinutes),
             ContentType = contentType

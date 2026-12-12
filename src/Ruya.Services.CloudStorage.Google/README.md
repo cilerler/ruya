@@ -18,14 +18,16 @@ The DI-created client owns and disposes the `StorageClient` it creates. The publ
 
 ## Usage
 
+Single-provider applications can inject `ICloudFileService` directly (or use `ICloudStorageFactory` when multiple providers are registered):
+
 ```csharp
 public class BackupService
 {
     private readonly ICloudFileService _storage;
 
-    public BackupService(ICloudStorageFactory factory)
+    public BackupService(ICloudFileService storage)
     {
-        _storage = factory.GetService("Google");
+        _storage = storage;
     }
 
     public async Task UploadBackupAsync(string filename, string localPath, CancellationToken cancellationToken)
@@ -36,4 +38,4 @@ public class BackupService
 }
 ```
 
-Only an upload `targetPath` is normalized to `/`. Metadata/download/delete `fileName`, list `prefix`, copy source and destination names, and signed-URL `filename` values are exact Google Cloud Storage object keys. Because `\` can be a literal object-name character, reuse the canonical `CloudFileMetadata.Name` returned by an upload instead of normalizing later key inputs.
+All object-key and prefix inputs (`targetPath` on uploads, `fileName` on metadata/download/delete, list `prefix`, copy source and destination names, and signed-URL `filename`) are normalized to `/` via `PathNormalizer.ToCloudPath`, so paths using `\` and `/` resolve consistently.
