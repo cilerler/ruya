@@ -27,6 +27,8 @@ Configure `appsettings.json`:
 
 `EnsureContainerExists` defaults to `true` (checks `ExistsAsync` once per container on the first write and creates missing containers if absent). Set it to `false` in production when containers are provisioned externally so writes make zero container-level calls and work with least-privilege blob-only credentials.
 
+`NormalizeObjectKeys` defaults to `false` (only upload `targetPath` is normalized; metadata/download/delete `fileName`, list `prefix`, copy names, and signed-URL `filename` are exact blob names so keys returned by `GetFileListAsync` round-trip safely). Set `"NormalizeObjectKeys": true` if you need Windows/legacy paths such as `Passports\42.jpeg` normalized across all operations.
+
 ## Usage
 
 Single-provider applications can inject `ICloudFileService` directly (or use `ICloudStorageFactory` when multiple providers are registered):
@@ -48,5 +50,3 @@ public class DocumentService
     }
 }
 ```
-
-All object-key and prefix inputs (`targetPath` on uploads, `fileName` on metadata/download/delete, list `prefix`, copy source and destination names, and signed-URL `filename`) are normalized to `/` via `PathNormalizer.ToCloudPath`, so paths using `\` and `/` resolve consistently.

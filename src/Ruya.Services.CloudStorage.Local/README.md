@@ -50,4 +50,4 @@ public class LocalStorageService
 }
 ```
 
-Logical object names are mapped to file-system paths, so both `\` and `/` are treated as directory separators across all operations and returned `CloudFileMetadata.Name` values use `/`, matching the remote providers.
+Logical object names are mapped to file-system paths, so both `\` and `/` are treated as directory separators across all operations and returned `CloudFileMetadata.Name` values use `/`. By default, remote providers normalize only upload `targetPath` and treat non-upload keys as exact keys unless `"NormalizeObjectKeys": true` is enabled.

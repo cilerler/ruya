@@ -29,6 +29,7 @@ public class Client : ICloudFileService
     private readonly ILogger _logger;
     private readonly BlobServiceClient _serviceClient;
     private readonly bool _ensureContainerExists;
+    private readonly bool _normalizeObjectKeys;
     private readonly ConcurrentDictionary<string, SemaphoreSlim> _containerInitLocks = new();
 
     // Cache to avoid calling CreateIfNotExistsAsync on every request.
@@ -44,11 +45,20 @@ public class Client : ICloudFileService
     private static readonly Counter<long> _filesFailed = _meter.CreateCounter<long>("files_failed");
 
     public Client(IConfiguration configuration, ILogger<Client> logger, IOptions<Setting> options)
-        : this(logger, CreateBlobServiceClient(configuration, GetSettings(options)), GetSettings(options).EnsureContainerExists)
+        : this(
+            logger,
+            CreateBlobServiceClient(configuration, GetSettings(options)),
+            GetSettings(options).EnsureContainerExists,
+            GetSettings(options).NormalizeObjectKeys)
     {
     }
 
     public Client(ILogger<Client> logger, BlobServiceClient serviceClient, bool ensureContainerExists = true)
+        : this(logger, serviceClient, ensureContainerExists, normalizeObjectKeys: false)
+    {
+    }
+
+    public Client(ILogger<Client> logger, BlobServiceClient serviceClient, bool ensureContainerExists, bool normalizeObjectKeys)
     {
         ArgumentNullException.ThrowIfNull(logger);
         ArgumentNullException.ThrowIfNull(serviceClient);
@@ -56,6 +66,7 @@ public class Client : ICloudFileService
         _logger = logger;
         _serviceClient = serviceClient;
         _ensureContainerExists = ensureContainerExists;
+        _normalizeObjectKeys = normalizeObjectKeys;
     }
 
     private static BlobServiceClient CreateBlobServiceClient(IConfiguration configuration, Setting settings)
@@ -78,7 +89,7 @@ public class Client : ICloudFileService
         using var activity = _activitySource.StartActivity(nameof(GetFileMetadataAsync));
 
         ArgumentException.ThrowIfNullOrWhiteSpace(bucketName);
-        string normalizedFileName = PathNormalizer.NormalizeObjectKey(fileName);
+        string normalizedFileName = ResolveObjectKey(fileName);
 
         try
         {
@@ -193,7 +204,7 @@ public class Client : ICloudFileService
         using var activity = _activitySource.StartActivity(nameof(DownloadFileAsync));
 
         ArgumentException.ThrowIfNullOrWhiteSpace(bucketName);
-        string normalizedFileName = PathNormalizer.NormalizeObjectKey(fileName);
+        string normalizedFileName = ResolveObjectKey(fileName);
         ArgumentNullException.ThrowIfNull(targetStream);
 
         try
@@ -227,7 +238,7 @@ public class Client : ICloudFileService
         using var activity = _activitySource.StartActivity(nameof(DeleteFileAsync));
 
         ArgumentException.ThrowIfNullOrWhiteSpace(bucketName);
-        string normalizedFileName = PathNormalizer.NormalizeObjectKey(fileName);
+        string normalizedFileName = ResolveObjectKey(fileName);
 
         try
         {
@@ -260,9 +271,9 @@ public class Client : ICloudFileService
         using var activity = _activitySource.StartActivity(nameof(CopyFileAsync));
 
         ArgumentException.ThrowIfNullOrWhiteSpace(sourceBucketName);
-        string normalizedSourceFileName = PathNormalizer.NormalizeObjectKey(sourceFileName);
+        string normalizedSourceFileName = ResolveObjectKey(sourceFileName);
         ArgumentException.ThrowIfNullOrWhiteSpace(destinationBucketName);
-        string normalizedDestinationFileName = PathNormalizer.NormalizeObjectKey(destinationFileName);
+        string normalizedDestinationFileName = ResolveObjectKey(destinationFileName);
 
         try
         {
@@ -299,7 +310,7 @@ public class Client : ICloudFileService
         using var activity = _activitySource.StartActivity(nameof(GetFileListAsync));
 
         ArgumentException.ThrowIfNullOrWhiteSpace(bucketName);
-        string? normalizedPrefix = PathNormalizer.NormalizePrefix(prefix);
+        string? normalizedPrefix = ResolvePrefix(prefix);
         BlobContainerClient containerClient;
         AsyncPageable<BlobItem> blobs;
         try
@@ -376,13 +387,27 @@ public class Client : ICloudFileService
     public string GetSignedUploadUrl(string bucketName, string filename, string contentType, int expirationMinutes = 60)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(bucketName);
-        string normalizedFileName = PathNormalizer.NormalizeObjectKey(filename);
+        string normalizedFileName = ResolveObjectKey(filename);
         if (string.IsNullOrWhiteSpace(contentType)) throw new ArgumentException("Content type cannot be null or whitespace.", nameof(contentType));
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(expirationMinutes);
         var containerClient = _serviceClient.GetBlobContainerClient(bucketName);
         var blobClient = containerClient.GetBlobClient(normalizedFileName);
         return GetBlobSasUri(blobClient, BlobSasPermissions.Write, expirationMinutes);
     }
+
+    private string ResolveObjectKey(string key, [CallerArgumentExpression(nameof(key))] string? parameterName = null)
+    {
+        if (_normalizeObjectKeys)
+        {
+            return PathNormalizer.NormalizeObjectKey(key, parameterName);
+        }
+
+        ArgumentException.ThrowIfNullOrWhiteSpace(key, parameterName);
+        return key;
+    }
+
+    private string? ResolvePrefix(string? prefix)
+        => _normalizeObjectKeys ? PathNormalizer.NormalizePrefix(prefix) : prefix;
 
     private async Task<BlobContainerClient> GetContainerClientAsync(
         string bucketName,

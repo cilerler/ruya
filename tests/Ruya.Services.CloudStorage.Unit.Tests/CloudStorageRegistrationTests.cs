@@ -152,8 +152,40 @@ public sealed class CloudStorageRegistrationTests
 
         Assert.AreSame(keyed, unkeyed);
         Assert.IsInstanceOfType<Ruya.Services.CloudStorage.Azure.Client>(unkeyed);
-        string sasUrl = unkeyed.GetSignedUploadUrl("passports-container", @"Passports\42.jpeg", "image/jpeg");
-        StringAssert.Contains(sasUrl, "/passports-container/Passports/42.jpeg");
+        string exactUrl = unkeyed.GetSignedUploadUrl("passports-container", @"Passports\42.jpeg", "image/jpeg");
+        StringAssert.Contains(exactUrl, "/passports-container/Passports%5C42.jpeg");
+    }
+
+    [TestMethod]
+    public void AddAzureStorageService_WhenNormalizeObjectKeysEnabled_NormalizesNonUploadKeysForBothOverloads()
+    {
+        IConfiguration configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["CloudStorage:Azure:ConnectionStringKey"] = "BlobStorage",
+                ["CloudStorage:Azure:NormalizeObjectKeys"] = "true",
+                ["ConnectionStrings:BlobStorage"] = "UseDevelopmentStorage=true"
+            })
+            .Build();
+
+        var globalServices = new ServiceCollection();
+        globalServices.AddSingleton(configuration);
+        globalServices.AddLogging();
+        globalServices.AddAzureStorageService();
+        using ServiceProvider globalProvider = globalServices.BuildServiceProvider();
+
+        string globalUrl = globalProvider.GetRequiredService<ICloudFileService>()
+            .GetSignedUploadUrl("passports-container", @"Passports\42.jpeg", "image/jpeg");
+        StringAssert.Contains(globalUrl, "/passports-container/Passports/42.jpeg");
+
+        var explicitServices = new ServiceCollection();
+        explicitServices.AddLogging();
+        explicitServices.AddAzureStorageService(configuration);
+        using ServiceProvider explicitProvider = explicitServices.BuildServiceProvider();
+
+        string explicitUrl = explicitProvider.GetRequiredService<ICloudFileService>()
+            .GetSignedUploadUrl("passports-container", @"Passports\42.jpeg", "image/jpeg");
+        StringAssert.Contains(explicitUrl, "/passports-container/Passports/42.jpeg");
     }
 
     [TestMethod]
@@ -175,7 +207,7 @@ public sealed class CloudStorageRegistrationTests
         ICloudFileService keyed = provider.GetRequiredKeyedService<ICloudFileService>(AzureSetting.ProviderName);
 
         Assert.AreSame(keyed, unkeyed);
-        string sasUrl = unkeyed.GetSignedUploadUrl("docs", @"Docs\1.pdf", "application/pdf");
+        string sasUrl = unkeyed.GetSignedUploadUrl("docs", "Docs/1.pdf", "application/pdf");
         StringAssert.Contains(sasUrl, "/docs/Docs/1.pdf");
     }
 

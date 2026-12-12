@@ -27,6 +27,7 @@ public class Client : ICloudFileService, IDisposable
     private readonly Setting _options;
     private readonly IAmazonS3 _s3Client;
     private readonly bool _ownsS3Client;
+    private readonly bool _normalizeObjectKeys;
     private int _disposeState;
 
     private static readonly ActivitySource _activitySource = new(InstrumentationName);
@@ -59,6 +60,7 @@ public class Client : ICloudFileService, IDisposable
             _options = options.Value;
             _s3Client = s3Client;
             _ownsS3Client = ownsS3Client;
+            _normalizeObjectKeys = _options.NormalizeObjectKeys;
         }
         catch (Exception initializationException) when (ownsS3Client && s3Client is not null)
         {
@@ -111,7 +113,7 @@ public class Client : ICloudFileService, IDisposable
         using var activity = _activitySource.StartActivity(nameof(GetFileMetadataAsync));
 
         ArgumentException.ThrowIfNullOrWhiteSpace(bucketName);
-        string normalizedFileName = PathNormalizer.NormalizeObjectKey(fileName);
+        string normalizedFileName = ResolveObjectKey(fileName);
 
         try
         {
@@ -221,7 +223,7 @@ public class Client : ICloudFileService, IDisposable
         using var activity = _activitySource.StartActivity(nameof(DownloadFileAsync));
 
         ArgumentException.ThrowIfNullOrWhiteSpace(bucketName);
-        string normalizedFileName = PathNormalizer.NormalizeObjectKey(fileName);
+        string normalizedFileName = ResolveObjectKey(fileName);
         ArgumentNullException.ThrowIfNull(targetStream);
 
         try
@@ -259,7 +261,7 @@ public class Client : ICloudFileService, IDisposable
         using var activity = _activitySource.StartActivity(nameof(DeleteFileAsync));
 
         ArgumentException.ThrowIfNullOrWhiteSpace(bucketName);
-        string normalizedFileName = PathNormalizer.NormalizeObjectKey(fileName);
+        string normalizedFileName = ResolveObjectKey(fileName);
 
         try
         {
@@ -288,9 +290,9 @@ public class Client : ICloudFileService, IDisposable
         using var activity = _activitySource.StartActivity(nameof(CopyFileAsync));
 
         ArgumentException.ThrowIfNullOrWhiteSpace(sourceBucketName);
-        string normalizedSourceFileName = PathNormalizer.NormalizeObjectKey(sourceFileName);
+        string normalizedSourceFileName = ResolveObjectKey(sourceFileName);
         ArgumentException.ThrowIfNullOrWhiteSpace(destinationBucketName);
-        string normalizedDestinationFileName = PathNormalizer.NormalizeObjectKey(destinationFileName);
+        string normalizedDestinationFileName = ResolveObjectKey(destinationFileName);
 
         try
         {
@@ -320,7 +322,7 @@ public class Client : ICloudFileService, IDisposable
         using var activity = _activitySource.StartActivity(nameof(GetFileListAsync));
 
         ArgumentException.ThrowIfNullOrWhiteSpace(bucketName);
-        string? normalizedPrefix = PathNormalizer.NormalizePrefix(prefix);
+        string? normalizedPrefix = ResolvePrefix(prefix);
 
         var request = new ListObjectsV2Request
         {
@@ -366,7 +368,7 @@ public class Client : ICloudFileService, IDisposable
     public string GetSignedUploadUrl(string bucketName, string filename, string contentType, int expirationMinutes = 60)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(bucketName);
-        string normalizedFileName = PathNormalizer.NormalizeObjectKey(filename);
+        string normalizedFileName = ResolveObjectKey(filename);
         if (string.IsNullOrWhiteSpace(contentType)) throw new ArgumentException("Content type cannot be null or whitespace.", nameof(contentType));
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(expirationMinutes);
         var request = new GetPreSignedUrlRequest
@@ -379,6 +381,20 @@ public class Client : ICloudFileService, IDisposable
         };
         return _s3Client.GetPreSignedURL(request);
     }
+
+    private string ResolveObjectKey(string key, [CallerArgumentExpression(nameof(key))] string? parameterName = null)
+    {
+        if (_normalizeObjectKeys)
+        {
+            return PathNormalizer.NormalizeObjectKey(key, parameterName);
+        }
+
+        ArgumentException.ThrowIfNullOrWhiteSpace(key, parameterName);
+        return key;
+    }
+
+    private string? ResolvePrefix(string? prefix)
+        => _normalizeObjectKeys ? PathNormalizer.NormalizePrefix(prefix) : prefix;
 
     private string GetPreSignedUrl(string bucketName, string key, int expirationMinutes)
     {

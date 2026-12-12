@@ -32,7 +32,11 @@ public interface ICloudFileService
 
 ### Object-key semantics
 
-All object-key and prefix inputs (`targetPath` on uploads, `fileName` on metadata/download/delete, `prefix` on listing, copy source and destination names, and `filename` on signed upload URLs) are normalized via `PathNormalizer.ToCloudPath` across providers. Windows backslashes (`Passports\42.jpeg`) and forward slashes (`Passports/42.jpeg`) resolve consistently to canonical `/` keys so legacy database paths round-trip cleanly.
+By default, remote providers (`Azure`, `Amazon`, `Google`) normalize `targetPath` on upload methods via `PathNormalizer.ToCloudPath` and treat all non-upload keys and prefixes (`fileName`, `prefix`, copy source and destination names, and signed upload URL `filename`) as **exact provider keys**. This preserves exact keys returned by remote listings (such as keys with double slashes like `reports//2024.pdf`) so metadata, download, delete, and copy operations never target the wrong object.
+
+For applications migrating legacy Windows or database paths, setting `"NormalizeObjectKeys": true` on a remote provider (`CloudStorage:Azure:NormalizeObjectKeys`, `CloudStorage:Amazon:NormalizeObjectKeys`, or `CloudStorage:Google:NormalizeObjectKeys`) opts in to `PathNormalizer` normalization across all operations.
+
+The `Local` provider always maps both `\` and `/` to its host file system and returns canonical names with `/`.
 
 ### Single-provider vs. multi-provider DI
 
